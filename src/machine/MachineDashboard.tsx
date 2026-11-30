@@ -10,6 +10,7 @@ import { MachineStageInspector } from './MachineStageInspector';
 import { GateOperations } from './GateOperations';
 import { GateErrorBudget } from './GateErrorBudget';
 import { HardwareEvidence } from './HardwareEvidence';
+import { RealTimingPanel, realMs } from './RealTimingPanel';
 import { munizEvidence as reference } from '../data/hardwareEvidence';
 import { MUNIZ_DEMO_PROFILE, type MachineStage } from '../data/machineProfile';
 import { Dialog } from '../components/Dialog';
@@ -19,6 +20,7 @@ import {
   type ErrorInputs, type GateErrorModel, type MachineConfig, type MachineFrame, type MachineProtocol, type MachineRun,
 } from '../physics/quantumComputer';
 import { circuitErrorSummary, gateErrorRates } from '../physics/gateNoise';
+import { batchRealDurationS, realCycleTiming, realElapsedS } from '../physics/machineRealTiming';
 import { EquipmentDirectory } from '../scene/EquipmentInspection';
 import { QuantumComputerScene } from '../scene/QuantumComputerScene';
 import { gateClip } from '../scene/gateSequence';
@@ -58,7 +60,7 @@ function PanelHeader({ icon: Icon, children, aside }: { icon: LucideIcon; childr
 
 function SectionInfo() {
   return <div className="md-model-info">
-    <p>演示以 Muniz 等的 ¹⁷¹Yb 基态核自旋装置为流程参考。光路为示意，时间轴使用浏览器播放时间。</p>
+    <p>演示以 Muniz 等的 ¹⁷¹Yb 基态核自旋装置为流程参考。光路为示意，时间轴使用浏览器播放时间，论文报告的真实时长见「真实时序」。</p>
     <ul>
       <li>每次尝试独立装载和重排。只有计算位点完全填满，才执行量子线路。三维场景跟踪当前尝试，批次统计汇总截至回放位置的全部尝试。</li>
       <li>Bell 一次补位流程用合成占位观测触发至多一次储备区搬运。观测、判决和跳过操作随播放时间显示，复查填满后继续线路。</li>
@@ -67,6 +69,7 @@ function SectionInfo() {
       <li>实验通过多幅荧光图像和中间的抽运步骤区分基态、钟态泄漏与丢失。批次采样近似为理想门、理想存活检查和二值判别，暂未计入钟态泄漏、串扰与门误差。</li>
       <li>「门误差」可选误差预算或论文实测值。每个 CZ 先按概率让一个原子泄漏或丢失，其余误差按两比特去极化作用；H 门按单比特 Clifford RB 的 0.037% 去极化。泄漏原子在末端检查中与丢失一样被排除。</li>
       <li>「门操作」单独计算脉冲动力学。钟光按 Muniz 等的 260 µs Blackman 复合脉冲共振演化。紫外 CZ 按论文附录 E 的哈密顿量积分，保留 136 ns、9.72 MHz 调制和 160 MHz 阻塞，其余参数在模型内求解。拉曼 H 门按约 7 kHz 方波推算。</li>
+      <li>「真实时序」按 Muniz 门实验及其引用的 Norcia 2023、2024 报告的时长，把同一次尝试串行换算为真实时间。装载与成像约占九成，量子门约占 0.2%。各步标明论文值、推算或未报告，未报告的步骤按 0 计。</li>
       <li>Z 基位串用于查看目标态布居；X 基奇偶相关对相干性敏感。乘积态 |++⟩ 也给出理想的 +1，实验保真度还需要针对目标态的更多观测量。</li>
     </ul>
     <div className="source-links">
@@ -330,6 +333,9 @@ export function MachineDashboard() {
   const run = useMemo(() => imported?.run ?? createMachineRun(deferredConfig, MUNIZ_DEMO_PROFILE, demoProtocol),
     [deferredConfig, demoProtocol, imported]);
   const frame = useMemo(() => machineFrame(run, elapsed, selectedAttempt), [run, elapsed, selectedAttempt]);
+  const timing = useMemo(() => realCycleTiming(run, frame.attemptIndex), [run, frame.attemptIndex]);
+  const batchS = useMemo(() => batchRealDurationS(run), [run]);
+  const realElapsed = realElapsedS(timing, frame);
   const { profile } = run;
   const { rows, columns } = profile.array;
   const { protocol, timeline: { stages } } = run.plan;
@@ -487,7 +493,11 @@ export function MachineDashboard() {
             <input type="range" aria-label="演示时间轴" min={0} max={run.durationMs} step="any" value={frame.elapsedMs} style={rangeFill(frame.elapsedMs, run.durationMs)}
               aria-valuetext={`${(frame.elapsedMs / 1000).toFixed(1)} 秒，${frame.stage.label}`}
               onChange={event => seek(Number(event.target.value))} />
-            <code title="浏览器演示时间">演示 {(frame.elapsedMs / 1000).toFixed(1)} / {(run.durationMs / 1000).toFixed(1)} s</code>
+            <span className="md-clocks">
+              <code title="浏览器演示时间">演示 {(frame.elapsedMs / 1000).toFixed(1)} / {(run.durationMs / 1000).toFixed(1)} s</code>
+              <a href="#machine/timing" title="按同平台论文报告的时长换算，见真实时序" data-testid="real-elapsed">
+                真实 {(realElapsed * 1e3).toFixed(1)} / {realMs(timing.totalS)}</a>
+            </span>
           </div>
           <div className="md-controls">
             <button type="button" onClick={() => seek(frame.complete ? frame.stageStartMs : stages[Math.max(0, frame.stageIndex - 1)].startMs)}
@@ -537,6 +547,7 @@ export function MachineDashboard() {
           <Readout run={run} frame={frame} download={download} selectAttempt={selectAttempt} />
         </aside>
       </div>
+      <RealTimingPanel run={run} frame={frame} timing={timing} elapsedS={realElapsed} batchS={batchS} seek={seek} />
       <HardwareEvidence />
       <footer className="md-footer"><span>{machineTitle}</span><button type="button" onClick={() => setInfoOpen(true)}>仿真模型与参考文献 <ArrowUpRight size={13} /></button></footer>
     </main>

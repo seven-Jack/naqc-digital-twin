@@ -21,7 +21,7 @@ test('Bell 回放同步三维光路、流程和读出，并可反向跳转', asy
 
   await timeline.fill('5850');
   await expect(stage).toHaveAttribute('data-stage-id', 'transfer');
-  await expect(page.getByRole('button', { name: /转入计算阱/ })).toHaveAttribute('aria-current', 'step');
+  await expect(page.locator('.md-sequence').getByRole('button', { name: /转入计算阱/ })).toHaveAttribute('aria-current', 'step');
   await expect(canvas).toHaveAttribute('data-stage', 'transfer');
   await expect(canvas).toHaveAttribute('data-active-path', 'to-science');
   await expect(shots).toHaveAttribute('data-completed-shots', '0');
@@ -165,7 +165,7 @@ test('独立统计未填满和末端丢失，首轮失败仍可采集有效位�
 
   await page.getByRole('link', { name: '真机实验依据' }).click();
   await expect(page.getByRole('heading', { name: '真机实验依据' })).toBeFocused();
-  await expect(page.getByRole('link', { name: /Muniz 等/ })).toHaveAttribute('href', 'https://doi.org/10.1103/PRXQuantum.6.020334');
+  await expect(page.locator('.md-reference').getByRole('link', { name: /Muniz 等/ })).toHaveAttribute('href', 'https://doi.org/10.1103/PRXQuantum.6.020334');
 });
 
 test('播放可暂停，且三维视图可切换与复位', async ({ page }) => {
