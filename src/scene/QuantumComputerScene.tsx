@@ -93,9 +93,10 @@ export function QuantumComputerScene(playback: EquipmentPlayback) {
         geometryRecorded={frame.geometryRecorded} onSelect={value => setInspection({ key: equipment, split, part: value })} />
     </div> : !failed &&
       <div className="qc-scene-labels" hidden={!!equipment || !!overlay} aria-label="场景设备">
-        {profile.scene.labels.map(({ id, text, color }) => <button type="button" className="qc-scene-label" key={id} data-color={color}
+        {profile.scene.labels.map(({ id, text, short, color }) => <button type="button" className="qc-scene-label" key={id} data-color={color}
           title={`放大并拆解${text}`} aria-label={`放大${text}`} data-testid={`equipment-label-${id}`} onClick={() => openEquipment(id as EquipmentId)}
-          ref={element => { labelsRef.current[id] = element; }}><i />{text}</button>)}
+          ref={element => { labelsRef.current[id] = element; }}><i /><span className="qc-label-full">{text}</span>
+          {short !== text && <span className="qc-label-short" aria-hidden="true">{short}</span>}</button>)}
       </div>}
     <div className="qc-scene-tools" hidden={!!equipment} role="group" aria-label="三维视图">
       {!failed && <button type="button" title="整机视图" aria-label="整机视图" aria-pressed={!overlay && view === 'machine'} onClick={() => { setOverlay(null); setView('machine'); }}><Box size={15} /><span>整机</span></button>}

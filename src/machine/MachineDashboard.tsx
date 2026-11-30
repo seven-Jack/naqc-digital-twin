@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Aperture, ArrowDownToLine, ArrowDownUp, ArrowUpRight, Atom, AudioWaveform, BookOpen, Boxes, Camera, ChevronRight,
   CircleDot, CircuitBoard, Crosshair, Focus, Info, ListOrdered, Move, Pause, Play, RotateCcw,
@@ -16,7 +16,7 @@ import { Dialog } from '../components/Dialog';
 import { importMachineRun } from '../physics/machineRunImport';
 import {
   CIRCUITS, createMachineRun, DEFAULT_MACHINE_CONFIG, machineExport, machineFrame,
-  type GateErrorModel, type MachineConfig, type MachineFrame, type MachineProtocol, type MachineRun,
+  type ErrorInputs, type GateErrorModel, type MachineConfig, type MachineFrame, type MachineProtocol, type MachineRun,
 } from '../physics/quantumComputer';
 import { circuitErrorSummary, gateErrorRates } from '../physics/gateNoise';
 import { EquipmentDirectory } from '../scene/EquipmentInspection';
@@ -198,7 +198,7 @@ function RunSettings({ config, protocol, update, setProtocol, imported, sourceCo
           {(Object.keys(gateErrorLabels) as GateErrorModel[]).map(model => <option key={model} value={model}>{gateErrorLabels[model]}</option>)}
         </select>
       </div>
-      <GateErrorNote model={config.gateErrors} />
+      <GateErrorNote model={config.gateErrors} inputs={config.errorInputs} />
       <div className="md-field md-seed">
         <span>随机种子 <code>{config.seed}</code></span>
         <button type="button" onClick={() => update({ seed: (config.seed + 1) >>> 0 })}>更换</button>
@@ -207,8 +207,8 @@ function RunSettings({ config, protocol, update, setProtocol, imported, sourceCo
   </section>;
 }
 
-function GateErrorNote({ model }: { model: GateErrorModel }) {
-  const rates = gateErrorRates(model);
+function GateErrorNote({ model, inputs }: { model: GateErrorModel; inputs: ErrorInputs }) {
+  const rates = gateErrorRates(model, inputs);
   if (!rates) return null;
   const inSubspace = rates.czDepolarizing * 3 / 4;
   return <p className="md-protocol-note" data-testid="gate-error-note">
@@ -254,7 +254,7 @@ function OccupancyStatus({ frame }: { frame: MachineFrame }) {
 }
 
 function GateFaultTally({ run, frame }: { run: MachineRun; frame: MachineFrame }) {
-  const rates = gateErrorRates(run.config.gateErrors);
+  const rates = gateErrorRates(run.config.gateErrors, run.config.errorInputs);
   if (!rates) return null;
   const summary = circuitErrorSummary([...run.circuit.gates, ...run.analysisGates], rates);
   const { leakage, loss } = frame.visibleGateFaults;
@@ -325,7 +325,10 @@ export function MachineDashboard() {
   const [importError, setImportError] = useState('');
   const [selectedAttempt, setSelectedAttempt] = useState(0);
   const readId = useRef(0);
-  const run = useMemo(() => imported?.run ?? createMachineRun(config, MUNIZ_DEMO_PROFILE, demoProtocol), [config, demoProtocol, imported]);
+  // Batches of up to 4,096 attempts are recomputed on every setting; deferring keeps sliders responsive.
+  const deferredConfig = useDeferredValue(config);
+  const run = useMemo(() => imported?.run ?? createMachineRun(deferredConfig, MUNIZ_DEMO_PROFILE, demoProtocol),
+    [deferredConfig, demoProtocol, imported]);
   const frame = useMemo(() => machineFrame(run, elapsed, selectedAttempt), [run, elapsed, selectedAttempt]);
   const { profile } = run;
   const { rows, columns } = profile.array;
@@ -356,6 +359,8 @@ export function MachineDashboard() {
     if (patch.circuit && patch.circuit !== 'bell') setProtocol('standard');
     setConfig(old => ({ ...old, ...patch }));
   };
+  // Error inputs change the sampled batch but not its timeline, so the replay keeps its position.
+  const updateErrorInputs = (patch: Partial<ErrorInputs>) => setConfig(old => ({ ...old, errorInputs: { ...old.errorInputs, ...patch } }));
   const changeProtocol = (next: MachineProtocol) => {
     seek(0);
     setSelectedAttempt(0);
@@ -514,10 +519,11 @@ export function MachineDashboard() {
         <div className="md-visual-column">
           <MachineStageInspector run={run} frame={frame} synthetic={!imported} />
           <CircuitDiagram run={run} frame={frame} seek={seek} />
-          <GateErrorBudget />
+          <GateErrorBudget inputs={imported ? run.config.errorInputs : config.errorInputs} onChange={updateErrorInputs}
+            disabled={imported !== null} sampling={run.config.gateErrors === 'muniz-budget'} />
         </div>
         <aside className="md-run-column">
-          <RunSettings config={run.config} protocol={protocol} update={update} setProtocol={changeProtocol} imported={imported !== null}
+          <RunSettings config={imported ? run.config : config} protocol={protocol} update={update} setProtocol={changeProtocol} imported={imported !== null}
             sourceControl={<div className="md-run-source">
               <label className="md-import-run"><Upload size={14} aria-hidden="true" />导入运行 JSON<input className="sr-only" type="file" accept=".json,application/json" onChange={event => {
                 const file = event.currentTarget.files?.[0];
