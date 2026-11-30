@@ -289,3 +289,7 @@ fieldset.md-settings-body:disabled { opacity: .68; }
 
 .md-app select { color: var(--md-ink); background-color: var(--md-inset); border-color: var(--md-border); }
 .md-app dialog { color: var(--md-ink); background-color: var(--md-panel); border-color: var(--md-border); }
+.md-gate-faults { display: grid; gap: 4px; padding: 7px 9px; border: 1px solid var(--md-line); border-radius: 6px; background: var(--md-inset); }
+.md-gate-faults p { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--md-muted); font-size: 11px; }
+.md-gate-faults code { color: var(--md-amber); font: 600 12px var(--mono); margin-left: 3px; }
+.md-gate-faults small { color: var(--md-dim); font-size: 10px; line-height: 1.5; }

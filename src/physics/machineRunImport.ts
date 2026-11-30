@@ -2,6 +2,7 @@ import { MUNIZ_DEMO_PROFILE, type MachineStage } from '../data/machineProfile';
 import { getDemoClockBinding } from '../data/yb171AtomicSnapshot';
 import { compileMachineProtocol, postCheckStages, type MachineAttemptRecord, type MachineEvent } from './machineProtocol';
 import { validateMachineSchedule, type MachineEventSchedule } from './machineSchedule';
+import { GATE_ERROR_MODELS, type GateFault } from './gateNoise';
 import { CIRCUITS, type MachineAtom, type MachineAttempt, type MachineMove, type MachineRun, type MachineSite } from './quantumComputer';
 
 type JsonObject = Record<string, unknown>;
@@ -352,6 +353,9 @@ export function importMachineRun(text: string): MachineRun {
     readoutError: number(configData.readoutError, 'config.readoutError', 0, 0.5),
     atomLossProbability: number(configData.atomLossProbability, 'config.atomLossProbability', 0, 1),
     seed: number(configData.seed, 'config.seed', 0, 0xffffffff, true),
+    // Records written before gate errors existed used exact gates.
+    gateErrors: configData.gateErrors === undefined ? 'ideal' as const
+      : choice(configData.gateErrors, GATE_ERROR_MODELS, 'config.gateErrors'),
   };
   if (isV3) requireValue(matches(saved.provenance, { kind: 'synthetic', protocol, seed: config.seed, randomAlgorithm: 'mulberry32' }),
     'provenance', '模拟来源、协议或种子不一致');
@@ -383,7 +387,17 @@ export function importMachineRun(text: string): MachineRun {
     requireValue(attempt.bitstring === bitstring && new Set(lostQubits).size === lostQubits.length
       && (active < circuit.qubits) === (status === 'assembly-failed') && (lostQubits.length > 0) === (status === 'atom-lost'),
     path, '尝试状态、位串、丢失比特或寄存器装配不一致');
-    return { loadedCount: count, activeQubits: active, status, lostQubits, bitstring };
+    let gateFault: GateFault | undefined;
+    if (attempt.gateFault !== undefined) {
+      const fault = object(attempt.gateFault, `${path}.gateFault`);
+      const gate = number(fault.gate, `${path}.gateFault.gate`, 0, circuit.gates.length - 1, true);
+      const kind = choice(fault.kind, ['leakage', 'loss'] as const, `${path}.gateFault.kind`);
+      const qubit = number(fault.qubit, `${path}.gateFault.qubit`, 0, circuit.qubits - 1, true);
+      requireValue(config.gateErrors !== 'ideal' && circuit.gates[gate].name === 'CZ' && circuit.gates[gate].qubits.includes(qubit)
+        && lostQubits.includes(qubit), `${path}.gateFault`, '门致泄漏或丢失与误差模型、所在 CZ 或丢失比特不一致');
+      gateFault = { gate, kind, qubit };
+    }
+    return { loadedCount: count, activeQubits: active, status, lostQubits, bitstring, ...(gateFault ? { gateFault } : {}) };
   });
   requireValue(attempts.length === config.shots && attempts[0].loadedCount === loadedCount
     && attempts[0].activeQubits === activeQubits, 'attempts', '逐轮记录数或首轮布局不一致');

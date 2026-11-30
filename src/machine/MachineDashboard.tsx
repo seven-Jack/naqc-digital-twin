@@ -8,6 +8,7 @@ import { WorkspaceHeader } from '../components/WorkspaceHeader';
 import { PlaybackSpeed } from '../components/PlaybackSpeed';
 import { MachineStageInspector } from './MachineStageInspector';
 import { GateOperations } from './GateOperations';
+import { GateErrorBudget } from './GateErrorBudget';
 import { HardwareEvidence } from './HardwareEvidence';
 import { munizEvidence as reference } from '../data/hardwareEvidence';
 import { MUNIZ_DEMO_PROFILE, type MachineStage } from '../data/machineProfile';
@@ -15,8 +16,9 @@ import { Dialog } from '../components/Dialog';
 import { importMachineRun } from '../physics/machineRunImport';
 import {
   CIRCUITS, createMachineRun, DEFAULT_MACHINE_CONFIG, machineExport, machineFrame,
-  type MachineConfig, type MachineFrame, type MachineProtocol, type MachineRun,
+  type GateErrorModel, type MachineConfig, type MachineFrame, type MachineProtocol, type MachineRun,
 } from '../physics/quantumComputer';
+import { circuitErrorSummary, gateErrorRates } from '../physics/gateNoise';
 import { EquipmentDirectory } from '../scene/EquipmentInspection';
 import { QuantumComputerScene } from '../scene/QuantumComputerScene';
 import { gateClip } from '../scene/gateSequence';
@@ -37,6 +39,11 @@ const circuitDetails: Record<MachineConfig['circuit'], { detail: string; target:
 };
 
 const percent = (p: number) => `${(p * 100).toFixed(Number.isInteger(p * 100) ? 0 : 1)}%`;
+const finePercent = (p: number) => `${(p * 100).toFixed(p < 0.01 ? 3 : 2)}%`;
+
+const gateErrorLabels: Record<GateErrorModel, string> = {
+  ideal: '理想门', 'muniz-budget': '误差预算 · 本页重算', 'muniz-measured': '实测 · 2Q Clifford RB',
+};
 
 function rangeFill(value: number, max = 1): CSSProperties {
   return { '--md-fill': percent(value / max) } as CSSProperties;
@@ -58,6 +65,7 @@ function SectionInfo() {
       <li>门操作在科学阱中进行。测量 X 基时，在回到储备阱前对每个比特加一个 H，把 X 的本征态转成可用荧光判别的 Z 基布居。H 可用局部拉曼 Xπ/₂ 和虚拟 Z 旋转编译。</li>
       <li>每个已装配寄存器的原子独立发生模拟丢失，由理想末端存活检查标记。完整寄存器按 Born 概率采样，并独立模拟探测位翻转。</li>
       <li>实验通过多幅荧光图像和中间的抽运步骤区分基态、钟态泄漏与丢失。批次采样近似为理想门、理想存活检查和二值判别，暂未计入钟态泄漏、串扰与门误差。</li>
+      <li>「门误差」可选误差预算或论文实测值。每个 CZ 先按概率让一个原子泄漏或丢失，其余误差按两比特去极化作用；H 门按单比特 Clifford RB 的 0.037% 去极化。泄漏原子在末端检查中与丢失一样被排除。</li>
       <li>「门操作」单独计算脉冲动力学。钟光按 Muniz 等的 260 µs Blackman 复合脉冲共振演化。紫外 CZ 按论文附录 E 的哈密顿量积分，保留 136 ns、9.72 MHz 调制和 160 MHz 阻塞，其余参数在模型内求解。拉曼 H 门按约 7 kHz 方波推算。</li>
       <li>Z 基位串用于查看目标态布居；X 基奇偶相关对相干性敏感。乘积态 |++⟩ 也给出理想的 +1，实验保真度还需要针对目标态的更多观测量。</li>
     </ul>
@@ -184,12 +192,28 @@ function RunSettings({ config, protocol, update, setProtocol, imported, sourceCo
         <input type="range" min="0" max="1" step=".005" value={config.atomLossProbability}
           style={rangeFill(config.atomLossProbability)} aria-label="单原子丢失概率" onChange={event => update({ atomLossProbability: Number(event.target.value) })} />
       </label>
+      <div className="md-field">
+        <label htmlFor="machine-gate-errors">门误差</label>
+        <select id="machine-gate-errors" value={config.gateErrors} onChange={event => update({ gateErrors: event.target.value as GateErrorModel })}>
+          {(Object.keys(gateErrorLabels) as GateErrorModel[]).map(model => <option key={model} value={model}>{gateErrorLabels[model]}</option>)}
+        </select>
+      </div>
+      <GateErrorNote model={config.gateErrors} />
       <div className="md-field md-seed">
         <span>随机种子 <code>{config.seed}</code></span>
         <button type="button" onClick={() => update({ seed: (config.seed + 1) >>> 0 })}>更换</button>
       </div>
     </fieldset>
   </section>;
+}
+
+function GateErrorNote({ model }: { model: GateErrorModel }) {
+  const rates = gateErrorRates(model);
+  if (!rates) return null;
+  const inSubspace = rates.czDepolarizing * 3 / 4;
+  return <p className="md-protocol-note" data-testid="gate-error-note">
+    每个 CZ 泄漏 {finePercent(rates.czLeakage)}、丢失 {finePercent(rates.czLoss)}，其余 {finePercent(inSubspace)} 按两比特去极化；每个 H 为 {finePercent(rates.hInfidelity)}。
+  </p>;
 }
 
 function OccupancyStatus({ frame }: { frame: MachineFrame }) {
@@ -229,6 +253,17 @@ function OccupancyStatus({ frame }: { frame: MachineFrame }) {
   </section>;
 }
 
+function GateFaultTally({ run, frame }: { run: MachineRun; frame: MachineFrame }) {
+  const rates = gateErrorRates(run.config.gateErrors);
+  if (!rates) return null;
+  const summary = circuitErrorSummary([...run.circuit.gates, ...run.analysisGates], rates);
+  const { leakage, loss } = frame.visibleGateFaults;
+  return <div className="md-gate-faults" data-testid="machine-gate-faults" data-leakage={leakage} data-loss={loss}>
+    <p><span>CZ 致泄漏 <code>{leakage}</code></span><span>CZ 致丢失 <code>{loss}</code></span></p>
+    <small>{gateErrorLabels[run.config.gateErrors]}：按门误差连乘的电路保真度 {finePercent(summary.fidelity)}，每次尝试泄漏或丢失的期望 {finePercent(summary.faultProbability)}，均不含读出。</small>
+  </div>;
+}
+
 function Readout({ run, frame, download, selectAttempt }: {
   run: MachineRun; frame: MachineFrame; download: () => void; selectAttempt: (index: number) => void;
 }) {
@@ -255,6 +290,7 @@ function Readout({ run, frame, download, selectAttempt }: {
         <div><dt>有原子丢失</dt><dd data-testid="machine-lost" data-count={frame.visibleLostShots}>{frame.visibleLostShots}</dd></div>
       </dl>
       {frame.complete && !frame.visibleShots && <p className="md-shot-note">该批次没有有效位串。</p>}
+      <GateFaultTally run={run} frame={frame} />
       <div className="md-readout-meta"><span>有效位串的频率</span><span className="md-ideal-key"><i />理想概率</span></div>
       <div className="md-histogram" aria-label={`${run.config.basis} 基测量直方图`}>
         {run.outcomes.map((outcome, index) => {
@@ -393,6 +429,10 @@ export function MachineDashboard() {
   if (frame.representativeLostQubits.length) {
     frameNotice = `第 ${attemptNumber} 次尝试检测到 ${frame.representativeLostQubits.map(q => `q${q}`).join('、')} 丢失，本次无有效位串。`;
   }
+  const fault = frame.representativeGateFault;
+  if (fault) {
+    frameNotice = `第 ${attemptNumber} 次尝试的第 ${fault.gate + 1} 个门（CZ）使 q${fault.qubit} ${fault.kind === 'leakage' ? '滞留在钟态 |c⟩' : '丢失'}，末端检查排除本次位串。`;
+  }
   if (!frame.geometryRecorded) frameNotice = '该轮记录缺少此阶段的原子坐标或重排路径。';
   let stageDescription: string = frame.stage.description;
   if (frame.stage.id === 'analysis') {
@@ -456,7 +496,7 @@ export function MachineDashboard() {
       </section>
       <GateOperations {...playback} />
       <div className="md-run-strip">
-        <p><CircuitBoard size={16} aria-hidden="true" /><strong>{run.circuit.label}</strong><span>{run.circuit.qubits} 比特 · {run.config.basis} 基 · {run.config.shots} {imported ? '条导入记录' : '次合成尝试'}</span></p>
+        <p><CircuitBoard size={16} aria-hidden="true" /><strong>{run.circuit.label}</strong><span>{run.circuit.qubits} 比特 · {run.config.basis} 基 · {run.config.shots} {imported ? '条导入记录' : '次合成尝试'} · {gateErrorLabels[run.config.gateErrors]}</span></p>
       </div>
       <div className="md-layout">
         <aside className="md-workflow-column">
@@ -474,6 +514,7 @@ export function MachineDashboard() {
         <div className="md-visual-column">
           <MachineStageInspector run={run} frame={frame} synthetic={!imported} />
           <CircuitDiagram run={run} frame={frame} seek={seek} />
+          <GateErrorBudget />
         </div>
         <aside className="md-run-column">
           <RunSettings config={run.config} protocol={protocol} update={update} setProtocol={changeProtocol} imported={imported !== null}

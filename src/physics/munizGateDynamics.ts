@@ -227,6 +227,8 @@ export interface RydbergCzResult {
   readonly fidelity: number;
   /** ∫ P(|0r⟩) dt and ∫ ⟨n_r⟩ dt for the |cc⟩ sector, in seconds. */
   readonly rydbergTimeS: { readonly single: number; readonly pair: number };
+  /** Norm left in each sector at the end; below 1 only when the Rydberg state decays. */
+  readonly remaining: { readonly single: number; readonly pair: number };
 }
 
 export function laserPhase(params: RydbergPulseParameters, tS: number) {
@@ -235,32 +237,34 @@ export function laserPhase(params: RydbergPulseParameters, tS: number) {
 
 type Vector = Complex[];
 
-function derivative(params: RydbergPulseParameters, tS: number, psi: Vector): Vector {
+function derivative(params: RydbergPulseParameters, tS: number, psi: Vector, decayRate: number): Vector {
   const omega = TAU * params.rabiHz;
   const detuning = TAU * params.detuningHz;
   const coupling = expi(laserPhase(params, tS));
+  // A Rydberg excitation decays at rate Γ; the non-Hermitian term −iΓ/2 removes the decayed population.
+  const single: Complex = [-detuning, -decayRate / 2];
   if (psi.length === 2) {
     // H01 = −Δ|0r⟩⟨0r| + (Ω/2)(e^{iφ}|0r⟩⟨0c| + h.c.), Muniz Appendix E.
     const c = scale(coupling, omega / 2);
     const h0 = mul(conj(c), psi[1]);
-    const h1 = add(mul(c, psi[0]), scale(psi[1], -detuning));
+    const h1 = add(mul(c, psi[0]), mul(single, psi[1]));
     return [[h0[1], -h0[0]], [h1[1], -h1[0]]];
   }
   // H11 = −Δ|W⟩⟨W| + (U − 2Δ)|rr⟩⟨rr| + (Ω/√2)[e^{iφ}(|W⟩⟨cc| + |rr⟩⟨W|) + h.c.].
   const c = scale(coupling, omega / Math.SQRT2);
-  const interaction = TAU * params.interactionHz;
+  const double: Complex = [TAU * params.interactionHz - 2 * detuning, -decayRate];
   const h0 = mul(conj(c), psi[1]);
-  const h1 = add(add(mul(c, psi[0]), scale(psi[1], -detuning)), mul(conj(c), psi[2]));
-  const h2 = add(mul(c, psi[1]), scale(psi[2], interaction - 2 * detuning));
+  const h1 = add(add(mul(c, psi[0]), mul(single, psi[1])), mul(conj(c), psi[2]));
+  const h2 = add(mul(c, psi[1]), mul(double, psi[2]));
   return [[h0[1], -h0[0]], [h1[1], -h1[0]], [h2[1], -h2[0]]];
 }
 
-function rk4Step(params: RydbergPulseParameters, tS: number, dt: number, psi: Vector): Vector {
+function rk4Step(params: RydbergPulseParameters, tS: number, dt: number, psi: Vector, decayRate: number): Vector {
   const shift = (base: Vector, k: Vector, factor: number) => base.map((value, i) => add(value, scale(k[i], factor)));
-  const k1 = derivative(params, tS, psi);
-  const k2 = derivative(params, tS + dt / 2, shift(psi, k1, dt / 2));
-  const k3 = derivative(params, tS + dt / 2, shift(psi, k2, dt / 2));
-  const k4 = derivative(params, tS + dt, shift(psi, k3, dt));
+  const k1 = derivative(params, tS, psi, decayRate);
+  const k2 = derivative(params, tS + dt / 2, shift(psi, k1, dt / 2), decayRate);
+  const k3 = derivative(params, tS + dt / 2, shift(psi, k2, dt / 2), decayRate);
+  const k4 = derivative(params, tS + dt, shift(psi, k3, dt), decayRate);
   return psi.map((value, i) => add(value, scale(add(add(k1[i], scale(k2[i], 2)), add(scale(k3[i], 2), k4[i])), dt / 6)));
 }
 
@@ -278,10 +282,12 @@ export function czFidelity(a01: Complex, a11: Complex) {
 
 /**
  * Integrates both coupled sectors of the Rydberg pulse with fourth-order Runge–Kutta.
- * `samples` evenly spaced points include both ends.
+ * `samples` evenly spaced points include both ends. A finite `lifetimeS` lets Rydberg population
+ * decay out of the computation; the amplitudes then lose norm by the decayed probability.
  */
 export function simulateRydbergCz(params: RydbergPulseParameters = munizModelRydberg,
-  { steps = 4800, samples = 241 } = {}): RydbergCzResult {
+  { steps = 4800, samples = 241, lifetimeS = Infinity } = {}): RydbergCzResult {
+  const decayRate = 1 / lifetimeS;
   const dt = params.durationS / steps;
   let single: Vector = [[1, 0], [0, 0]];
   let pair: Vector = [[1, 0], [0, 0], [0, 0]];
@@ -302,8 +308,8 @@ export function simulateRydbergCz(params: RydbergPulseParameters = munizModelRyd
     }
     if (step === steps) break;
     const [s0, p0] = excitations(single, pair);
-    single = rk4Step(params, tS, dt, single);
-    pair = rk4Step(params, tS, dt, pair);
+    single = rk4Step(params, tS, dt, single, decayRate);
+    pair = rk4Step(params, tS, dt, pair, decayRate);
     const [s1, p1] = excitations(single, pair);
     singleTime += (s0 + s1) * dt / 2;
     pairTime += (p0 + p1) * dt / 2;
@@ -316,6 +322,7 @@ export function simulateRydbergCz(params: RydbergPulseParameters = munizModelRyd
     parameters: params,
     samples: record,
     a01, a11, phi01Rad, phi11Rad,
+    remaining: { single: abs2(single[0]) + abs2(single[1]), pair: abs2(pair[0]) + abs2(pair[1]) + abs2(pair[2]) },
     entanglingPhaseRad: wrap(phi11Rad - 2 * phi01Rad),
     fidelity: czFidelity(a01, a11),
     rydbergTimeS: { single: singleTime, pair: pairTime },

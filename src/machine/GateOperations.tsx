@@ -131,7 +131,7 @@ function CzSummary() {
     整门模型：纠缠相位 φ₁₁ − 2φ₀₁ = <b>{summary.entanglingPhaseRad.toFixed(3)} rad</b>
     （π {summary.entanglingPhaseRad < Math.PI ? '−' : '+'} {Math.abs(Math.PI - summary.entanglingPhaseRad).toFixed(3)}）·
     理想幺正保真度 <b>{(summary.fidelity * 100).toFixed(3)}%</b> · 里德堡衰减估计 <b>{(summary.decayLossPerPair * 100).toFixed(3)}%</b>/对
-    （论文 {(munizRydbergPublished.decayLossPerPair * 100).toFixed(3)}%）
+    （论文 {(munizRydbergPublished.decayLossPerPair * 100).toFixed(3)}%）· <a href="#machine/error-budget">按论文输入的逐项误差预算</a>
   </p>;
 }
 
