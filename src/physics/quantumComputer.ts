@@ -8,10 +8,12 @@ import { validateMachineSchedule } from './machineSchedule';
 import {
   drawGateFault, gateErrorRates, GATE_ERROR_MODELS, noisyProbabilities, type GateErrorModel, type GateFault,
 } from './gateNoise';
+import { DEFAULT_ERROR_INPUTS, normalizeErrorInputs, type ErrorInputs } from './munizGateErrors';
 
 export type { MachineStage, MachineStageId } from '../data/machineProfile';
 export type { MachineProtocol } from './machineProtocol';
 export type { GateErrorModel, GateFault } from './gateNoise';
+export type { ErrorInputs } from './munizGateErrors';
 export const { rows: MACHINE_ROWS, columns: MACHINE_COLUMNS } = MUNIZ_DEMO_PROFILE.array;
 export const { stages: MACHINE_STAGES, durationMs: MACHINE_DURATION_MS } = MUNIZ_DEMO_PROFILE.timeline;
 
@@ -51,11 +53,13 @@ export interface MachineConfig {
   seed: number;
   /** Gate error model applied in sampling; 'ideal' keeps exact H and CZ matrices. */
   gateErrors: GateErrorModel;
+  /** Appendix G inputs of the error budget; they matter only for 'muniz-budget'. */
+  errorInputs: ErrorInputs;
 }
 
 export const DEFAULT_MACHINE_CONFIG: MachineConfig = {
   circuit: 'bell', basis: 'Z', shots: 256, loadProbability: 0.62, readoutError: 0.025, atomLossProbability: 0, seed: 171,
-  gateErrors: 'ideal',
+  gateErrors: 'ideal', errorInputs: DEFAULT_ERROR_INPUTS,
 };
 
 export interface MachineSite {
@@ -173,6 +177,7 @@ function normalizeConfig(input: Partial<MachineConfig>): MachineConfig {
     atomLossProbability: finiteWithin(input.atomLossProbability, 0, 1, defaults.atomLossProbability),
     seed: Math.round(finiteWithin(input.seed, 0, 0xffffffff, defaults.seed)),
     gateErrors: GATE_ERROR_MODELS.find(model => model === input.gateErrors) ?? defaults.gateErrors,
+    errorInputs: normalizeErrorInputs(input.errorInputs),
   };
 }
 
@@ -411,7 +416,7 @@ export function createMachineRun(
   const readoutRandom = seededRandom(config.seed ^ 0x9e3779b9);
   const lossRandom = seededRandom(config.seed ^ 0x85ebca6b);
   const gateRandom = seededRandom(config.seed ^ 0xc2b2ae35);
-  const rates = gateErrorRates(config.gateErrors);
+  const rates = gateErrorRates(config.gateErrors, config.errorInputs);
   const registerStart = registerRow * columns + Math.floor((columns - circuit.qubits) / 2);
   const qubits = Array.from({ length: circuit.qubits }, (_, qubit) => qubit);
   const targets = qubits.map(qubit => registerStart + qubit);

@@ -4,7 +4,7 @@
  * Depolarizing probabilities reproduce the average gate infidelity that remains after leakage and loss:
  * 1 − F = p (d − 1)/d, i.e. p = 4/3 (1 − F) for a pair and p = 2 (1 − F) for one qubit.
  */
-import { munizErrorBudget, munizMeasuredGates } from './munizGateErrors';
+import { DEFAULT_ERROR_INPUTS, munizErrorBudget, munizMeasuredGates, type ErrorInputs } from './munizGateErrors';
 
 export type GateErrorModel = 'ideal' | 'muniz-budget' | 'muniz-measured';
 export const GATE_ERROR_MODELS: readonly GateErrorModel[] = ['ideal', 'muniz-budget', 'muniz-measured'];
@@ -28,7 +28,8 @@ export interface GateFault {
   readonly qubit: number;
 }
 
-export function gateErrorRates(model: GateErrorModel): GateErrorRates | null {
+/** Gate error probabilities of a model; the budget model uses the given Appendix G inputs. */
+export function gateErrorRates(model: GateErrorModel, inputs: ErrorInputs = DEFAULT_ERROR_INPUTS): GateErrorRates | null {
   if (model === 'ideal') return null;
   const hInfidelity = munizMeasuredGates.singleQubitCliffordInfidelity;
   const single = { hInfidelity, hDepolarizing: 2 * hInfidelity };
@@ -39,7 +40,7 @@ export function gateErrorRates(model: GateErrorModel): GateErrorRates | null {
       czDepolarizing: 4 / 3 * cz.postselectedInfidelity, ...single,
     };
   }
-  const { totals } = munizErrorBudget();
+  const { totals } = munizErrorBudget(inputs);
   const inSubspace = Math.max(0, totals.infidelity - totals.leakage - totals.loss);
   return {
     model, czInfidelity: totals.infidelity, czLeakage: totals.leakage, czLoss: totals.loss,

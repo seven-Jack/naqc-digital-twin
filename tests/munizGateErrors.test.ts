@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { abs2, munizModelCz } from '../src/physics/munizGateDynamics';
 import {
-  clockPulse, czAverageFidelity, czProcess, munizErrorBudget, munizTable2, munizTable2Totals, resonantClockUnitary,
-  type ErrorSourceId,
+  clockPulse, czAverageFidelity, czProcess, DEFAULT_ERROR_INPUTS, ERROR_INPUT_RANGES, munizErrorBudget, munizTable2,
+  munizTable2Totals, normalizeErrorInputs, resonantClockUnitary, type ErrorSourceId,
 } from '../src/physics/munizGateErrors';
 
 describe('钟光复合脉冲的数值传播子', () => {
@@ -97,5 +97,39 @@ describe('Muniz 附录 G 误差预算的重算', () => {
       // reference pulse's residual error shift the difference by well under 1%.
       expect(item.leakage + item.loss).toBeLessThanOrEqual(item.infidelity * 1.01);
     }
+  });
+});
+
+describe('可调的附录 G 输入', () => {
+  it('缺失或越界的输入回到论文值或范围边界', () => {
+    expect(normalizeErrorInputs()).toEqual(DEFAULT_ERROR_INPUTS);
+    expect(normalizeErrorInputs({ clockDriftHz: 500, meanPhonons: -1, rydbergLifetimeS: Number.NaN })).toEqual({
+      ...DEFAULT_ERROR_INPUTS, clockDriftHz: ERROR_INPUT_RANGES.clockDriftHz[1], meanPhonons: 0,
+    });
+  });
+
+  it('各行按物理标度随输入变化：失谐与面积按平方，寿命按倒数，T₂* 按倒数平方', () => {
+    const rows = (inputs: Partial<typeof DEFAULT_ERROR_INPUTS>) => Object.fromEntries(
+      munizErrorBudget({ ...DEFAULT_ERROR_INPUTS, ...inputs }).items.map(item => [item.id, item.infidelity]));
+    const base = rows({});
+    const doubled = rows({ clockDriftHz: 66, uvAreaVariation: 0.008, rydbergLifetimeS: 32.5e-6, rydbergT2StarS: 1.7e-6, meanPhonons: 0.5 });
+    expect(doubled['clock-static-detuning'] / base['clock-static-detuning']).toBeCloseTo(4, 1);
+    expect(doubled['uv-repeatability'] / base['uv-repeatability']).toBeCloseTo(4, 1);
+    expect(doubled['uv-t1'] / base['uv-t1']).toBeCloseTo(2, 1);
+    expect(doubled['uv-t2star'] / base['uv-t2star']).toBeCloseTo(4, 1);
+    expect(doubled['clock-temperature']).toBeGreaterThan(3.5 * base['clock-temperature']);
+    for (const fixed of ['clock-phase-noise', 'clock-scattering', 'clock-loss', 'clock-light-shift'] as const) {
+      expect(doubled[fixed]).toBe(base[fixed]);
+    }
+    const none = rows({ clockDriftHz: 0, meanPhonons: 0, uvAreaVariation: 0 });
+    expect([none['clock-static-detuning'], none['clock-temperature'], none['uv-repeatability']]).toEqual([0, 0, 0]);
+  });
+
+  it('同一组输入返回同一份预算，输入写在各行说明中', () => {
+    const inputs = { ...DEFAULT_ERROR_INPUTS, rydbergLifetimeS: 20e-6 };
+    const budget = munizErrorBudget(inputs);
+    expect(munizErrorBudget({ ...inputs })).toBe(budget);
+    expect(budget.items.find(item => item.id === 'uv-t1')!.input).toBe('τ = 20 µs');
+    expect(budget.items.find(item => item.id === 'uv-t1')!.infidelity).toBeCloseTo(2.587e-3, 5);
   });
 });
