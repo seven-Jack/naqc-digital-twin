@@ -2,6 +2,19 @@
 
 本页记录网站部署、科研资料归档及同装置实测收件。483/460 nm 为演示光路，正式装置配置待定。[网站交付清单](WHOLE_MACHINE_DELIVERY.md) · [科研项目清单](PROJECT_CHECKLIST.md)
 
+## 整机网站 v0.7.0
+
+| 交付检查 | 回执 |
+| --- | --- |
+| 真实时序 | 默认 Bell 一次尝试按论文时长串行为 320.8 ms，量子门 627 µs，占 0.20%。演示 7.731 s 对应真实 240.5 ms，4,096 次尝试的整批估计为 21.9 min。每步标明论文值、推算、未报告或跳过，并链接到章节。[验收记录](VALIDATION.md#真实时序与平台资料v070) · [逐项出处](../references/knowledge/atom-computing-cycle-timing.md) |
+| 平台资料 | 「真机实验依据」列出同一平台的八个进展节点并标明证据类别，设备详情列出带章节的公开参数。 |
+| 构建分块 | three.js 与 React 各成一块，应用分块 224 kB（gzip 86 kB），原单个脚本为 1,003 kB（gzip 297 kB）。 |
+| 候选构建 | 合并提交 `87ade44`，标签 `v0.7.0`。285 项单元测试、59 项生产浏览器用例和生产构建通过。[合并记录 #27](https://github.com/seven-Jack/naqc-digital-twin/pull/27) |
+| 线上发布 | GitHub Pages 部署运行 `46449725156`。北京时间 2026-11-30 23:24 核对应用版本 0.7.0 及 17/17 个静态文件的 SHA-256，12/12 项公网 Chromium 交互通过。[部署记录](https://github.com/seven-Jack/naqc-digital-twin/actions/runs/46449725156) · [逐文件回执](https://github.com/seven-Jack/naqc-digital-twin/releases/download/v0.7.0/live-static.json) · [线上交互回执](https://github.com/seven-Jack/naqc-digital-twin/releases/download/v0.7.0/browser-acceptance.json) |
+| 发布包 | `neutral-atom-digital-twin-v0.7.0.zip` 的 SHA-256 为 `d0e6d33249879c1dcb14fc11beae9fa72b1d2d92a5b49f37014fa78a3dfaa0c0`。[GitHub v0.7.0](https://github.com/seven-Jack/naqc-digital-twin/releases/tag/v0.7.0) |
+
+公网交互在 v0.6.0 的九项之外，新增真实时序的换算与依据、平台进展与真空腔公开参数，以及 390 px 直达真实时序。静态文件由 15 个增至 17 个，是三个脚本分块所致。各步时长来自同一平台不同年份的配置，组合结果不是论文报告的单次周期。Senoo 同装置双曝光 CAL 继续收件，冻结后再开启独立 VAL。[六项科研依赖](WHOLE_MACHINE_DELIVERY.md#正式定量验收仍需六项证据)
+
 ## 整机网站 v0.6.0
 
 | 交付检查 | 回执 |
