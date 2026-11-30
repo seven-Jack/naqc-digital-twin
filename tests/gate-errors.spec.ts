@@ -58,3 +58,48 @@ test('Bell 补位协议中选中 CZ 泄漏的一轮，提示该原子滞留在�
   await page.getByRole('spinbutton', { name: '回放尝试编号' }).fill('429');
   await expect(page.locator('.md-playback-note')).toContainText('使 q0 丢失');
 });
+
+test('拖动附录 G 输入实时重算预算，误差预算批次随之改变并保持回放位置，导入后输入锁定', async ({ page }) => {
+  await page.goto('/');
+  const budget = page.getByTestId('cz-error-budget');
+  const total = budget.getByTestId('budget-model-total');
+  const reset = budget.getByRole('button', { name: '恢复论文值' });
+  await expect(total).toContainText('0.388%');
+  await expect(reset).toBeDisabled();
+  await page.getByLabel('门误差', { exact: true }).selectOption('muniz-budget');
+  await expect(page.getByTestId('budget-sampling')).toHaveAttribute('data-active', 'true');
+  await page.getByLabel('尝试次数', { exact: true }).selectOption('4096');
+  const timeline = page.getByRole('slider', { name: '演示时间轴' });
+  await timeline.fill('12000');
+  const faults = page.getByTestId('machine-gate-faults');
+  await expect(faults).toHaveAttribute('data-leakage', '7');
+  await expect(faults).toHaveAttribute('data-loss', '5');
+
+  await budget.getByRole('slider', { name: '里德堡寿命 τ' }).fill('20');
+  await expect(budget.locator('li[data-source=uv-t1]')).toContainText(/τ = 20 µs[\s\S]*0\.258%/);
+  await expect(budget.locator('li[data-source=uv-t1]')).toHaveAttribute('data-clipped', 'true');
+  await expect(total).toContainText('0.567%');
+  await expect(timeline).toHaveValue('12000');
+  await expect(faults).toHaveAttribute('data-loss', '13');
+  await expect(faults).toHaveAttribute('data-leakage', '6');
+  await expect(page.getByTestId('gate-error-note')).toContainText('丢失 0.270%');
+  await reset.click();
+  await expect(total).toContainText('0.388%');
+  await expect(faults).toHaveAttribute('data-loss', '5');
+  await expect(reset).toBeDisabled();
+
+  await budget.getByRole('slider', { name: '钟光漂移 σ' }).fill('80');
+  await expect(budget.locator('li[data-source=clock-static-detuning]')).toContainText('高斯漂移 σ = 80 Hz');
+  await timeline.fill('12000');
+  const downloadStarted = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出运行数据' }).click();
+  const content = await readFile((await (await downloadStarted).path())!);
+  expect(JSON.parse(content.toString()).config.errorInputs.clockDriftHz).toBe(80);
+  await reset.click();
+  await page.getByLabel('导入运行 JSON', { exact: true }).setInputFiles({ name: 'drift-80.json', mimeType: 'application/json', buffer: content });
+  await expect(page.getByTestId('machine-record-source')).toContainText('drift-80.json');
+  const drift = budget.getByRole('slider', { name: '钟光漂移 σ' });
+  await expect(drift).toHaveValue('80');
+  await expect(drift).toBeDisabled();
+  await expect(page.getByTestId('budget-sampling')).toContainText('导入记录保留采样时的输入');
+});

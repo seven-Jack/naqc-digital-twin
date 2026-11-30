@@ -3,6 +3,7 @@ import { getDemoClockBinding } from '../data/yb171AtomicSnapshot';
 import { compileMachineProtocol, postCheckStages, type MachineAttemptRecord, type MachineEvent } from './machineProtocol';
 import { validateMachineSchedule, type MachineEventSchedule } from './machineSchedule';
 import { GATE_ERROR_MODELS, type GateFault } from './gateNoise';
+import { DEFAULT_ERROR_INPUTS, ERROR_INPUT_RANGES, type ErrorInputs } from './munizGateErrors';
 import { CIRCUITS, type MachineAtom, type MachineAttempt, type MachineMove, type MachineRun, type MachineSite } from './quantumComputer';
 
 type JsonObject = Record<string, unknown>;
@@ -317,6 +318,17 @@ function readRecord(
   };
 }
 
+// Records written before the inputs were adjustable used the values measured in Muniz Appendix G.
+function readErrorInputs(raw: unknown): ErrorInputs {
+  if (raw === undefined) return DEFAULT_ERROR_INPUTS;
+  const inputs = object(raw, 'config.errorInputs');
+  const entries = (Object.keys(DEFAULT_ERROR_INPUTS) as (keyof ErrorInputs)[]).map(key => {
+    const [minimum, maximum] = ERROR_INPUT_RANGES[key];
+    return [key, number(inputs[key], `config.errorInputs.${key}`, minimum, maximum)];
+  });
+  return Object.fromEntries(entries) as unknown as ErrorInputs;
+}
+
 export function importMachineRun(text: string): MachineRun {
   let json: unknown;
   try {
@@ -356,6 +368,7 @@ export function importMachineRun(text: string): MachineRun {
     // Records written before gate errors existed used exact gates.
     gateErrors: configData.gateErrors === undefined ? 'ideal' as const
       : choice(configData.gateErrors, GATE_ERROR_MODELS, 'config.gateErrors'),
+    errorInputs: readErrorInputs(configData.errorInputs),
   };
   if (isV3) requireValue(matches(saved.provenance, { kind: 'synthetic', protocol, seed: config.seed, randomAlgorithm: 'mulberry32' }),
     'provenance', '模拟来源、协议或种子不一致');

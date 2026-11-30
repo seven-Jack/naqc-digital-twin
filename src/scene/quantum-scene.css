@@ -133,9 +133,12 @@
   .qc-architecture-map button { padding-inline: 5px; font-size: 11px; min-height: 40px; }
   .qc-architecture-map .eq-array-readout { height: 29px; }
 }
+.qc-label-short { display: none; }
 @media (max-width: 550px) {
   .qc-scene { min-height: 315px; }
   .qc-scene-label { font-size: 9px; padding: 4px 5px; }
+  .qc-scene-label:has(.qc-label-short) .qc-label-full { display: none; }
+  .qc-label-short { display: inline; }
   .qc-scene-tools { top: 9px; right: 9px; }
   .qc-scene-tools button { min-height: 36px; min-width: 36px; }
   .qc-scene-footer { inset: auto 10px 11px; }

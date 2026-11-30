@@ -176,18 +176,54 @@ const mean = (values: readonly number[]) => values.reduce((s, v) => s + v, 0) / 
 /** Three-point Gauss–Hermite rule: exact for Gaussian averages of polynomials up to fifth order. */
 const gaussian3 = [[0, 2 / 3], [Math.sqrt(3), 1 / 6], [-Math.sqrt(3), 1 / 6]] as const;
 
-/** Measured inputs of Muniz Appendix G and the resulting Table II rows. */
-export const munizErrorInputs = {
-  clockDriftHz: 33,
+/** Inputs of Muniz Appendix G that stay fixed on the page. */
+export const munizFixedErrorInputs = {
   lambDicke: 0.26,
-  meanPhonons: 0.25,
   clockLightShiftHz: 125,
   clockStateLifetimeS: 1.06,
   atomLifetimeS: 5,
+} as const;
+
+/** Inputs of Muniz Appendix G that the visitor may vary; SI units. */
+export interface ErrorInputs {
+  /** σ of the Gaussian static clock detuning, in Hz. */
+  readonly clockDriftHz: number;
+  /** Mean motional quantum number along the clock beam. */
+  readonly meanPhonons: number;
+  /** Rydberg-state lifetime τ. */
+  readonly rydbergLifetimeS: number;
+  /** Rydberg T₂*; the static UV detuning has σ = 1/T₂* in rad/s. */
+  readonly rydbergT2StarS: number;
+  /** Relative σ of the UV pulse area from shot to shot. */
+  readonly uvAreaVariation: number;
+}
+
+export const DEFAULT_ERROR_INPUTS: ErrorInputs = {
+  clockDriftHz: 33,
+  meanPhonons: 0.25,
   rydbergLifetimeS: munizRydbergPublished.lifetimeS,
   rydbergT2StarS: 3.4e-6,
   uvAreaVariation: 0.004,
-} as const;
+};
+
+/** Allowed ranges [minimum, maximum, step] for the adjustable inputs. */
+export const ERROR_INPUT_RANGES: Record<keyof ErrorInputs, readonly [number, number, number]> = {
+  clockDriftHz: [0, 100, 1],
+  meanPhonons: [0, 2, 0.05],
+  rydbergLifetimeS: [10e-6, 200e-6, 1e-6],
+  rydbergT2StarS: [1e-6, 20e-6, 0.1e-6],
+  uvAreaVariation: [0, 0.02, 0.0005],
+};
+
+/** Clamps every input into its range; missing or non-finite values take the paper's value. */
+export function normalizeErrorInputs(input: Partial<ErrorInputs> = {}): ErrorInputs {
+  const entries = (Object.keys(DEFAULT_ERROR_INPUTS) as (keyof ErrorInputs)[]).map(key => {
+    const [minimum, maximum] = ERROR_INPUT_RANGES[key];
+    const value = input[key];
+    return [key, typeof value === 'number' && Number.isFinite(value) ? Math.min(maximum, Math.max(minimum, value)) : DEFAULT_ERROR_INPUTS[key]];
+  });
+  return Object.fromEntries(entries) as unknown as ErrorInputs;
+}
 
 export type ErrorSourceId = 'clock-static-detuning' | 'clock-phase-noise' | 'clock-temperature' | 'clock-scattering'
   | 'clock-loss' | 'clock-light-shift' | 'uv-t1' | 'uv-t2star' | 'uv-repeatability';
@@ -227,6 +263,7 @@ export const munizMeasuredGates = {
 } as const;
 
 export interface ErrorBudget {
+  readonly inputs: ErrorInputs;
   readonly items: readonly ErrorBudgetItem[];
   readonly totals: { readonly infidelity: number; readonly leakage: number; readonly loss: number };
   /** Ideal-model reference that every row is measured against. */
@@ -254,85 +291,146 @@ function thermalRabiScales(eta: number, meanPhonons: number, maximum = 30) {
   return rabi.map((r, n) => ({ weight: weights[n] / total, scale: r / average }));
 }
 
-let budget: ErrorBudget | null = null;
+type Row = { infidelity: number; leakage: number; loss: number };
 
-/** Recomputes the rows of Table II that follow from the published inputs; the rest are quoted. */
-export function munizErrorBudget(): ErrorBudget {
-  if (budget) return budget;
-  const inputsUsed = munizErrorInputs;
-  const nominalClock = clockPulse();
+let nominal: {
+  clock: ClockPulse; uv: UvAmplitudes; alpha: number; fidelity: number; loss: number;
+} | null = null;
+
+function reference() {
+  if (nominal) return nominal;
+  const clock = clockPulse();
   const uv = uvAmplitudes(munizModelRydberg);
-  const nominal = czProcess(nominalClock.unitary, nominalClock.unitary, uv);
-  const alpha = -arg(nominal.map[1][1]);
-  const reference = { fidelity: czAverageFidelity(nominal.map, alpha), loss: mean(nominal.loss) };
-  // Differences below 10⁻¹² are rounding; populations cannot go negative.
-  const positive = (value: number) => value < 1e-12 ? 0 : value;
-  const row = (process: CzProcess) => ({
-    infidelity: reference.fidelity - czAverageFidelity(process.map, alpha),
+  const process = czProcess(clock.unitary, clock.unitary, uv);
+  const alpha = -arg(process.map[1][1]);
+  nominal = { clock, uv, alpha, fidelity: czAverageFidelity(process.map, alpha), loss: mean(process.loss) };
+  return nominal;
+}
+
+// Differences below 10⁻¹² are rounding; populations cannot go negative.
+const positive = (value: number) => value < 1e-12 ? 0 : value;
+
+function row(process: CzProcess): Row {
+  const base = reference();
+  return {
+    infidelity: base.fidelity - czAverageFidelity(process.map, base.alpha),
     leakage: positive(mean(process.leakage)),
-    loss: positive(mean(process.loss) - reference.loss),
-  });
-  const averaged = (make: (z: number) => CzProcess) => gaussian3.reduce((sum, [z, weight]) => {
+    loss: positive(mean(process.loss) - base.loss),
+  };
+}
+
+function gaussianAverage(make: (z: number) => CzProcess): Row {
+  return gaussian3.reduce((sum, [z, weight]) => {
     const value = row(make(z));
     return { infidelity: sum.infidelity + weight * value.infidelity, leakage: sum.leakage + weight * value.leakage, loss: sum.loss + weight * value.loss };
   }, { infidelity: 0, leakage: 0, loss: 0 });
+}
 
-  const staticDetuning = averaged(z => {
-    const detuningHz = z * inputsUsed.clockDriftHz;
-    const clock = clockPulse({ detuningHz }).unitary;
-    return czProcess(clock, clock, uv, expi(TAU * detuningHz * munizModelRydberg.durationS));
+// Each row depends on one input, so moving one slider recomputes one row.
+const rowCache = new Map<string, Row>();
+function cachedRow(key: string, compute: () => Row): Row {
+  let value = rowCache.get(key);
+  if (!value) {
+    if (rowCache.size > 2000) rowCache.clear();
+    value = compute();
+    rowCache.set(key, value);
+  }
+  return value;
+}
+
+function staticDetuningRow(driftHz: number) {
+  return cachedRow(`drift:${driftHz}`, () => {
+    const { uv } = reference();
+    return gaussianAverage(z => {
+      const detuningHz = z * driftHz;
+      const clock = clockPulse({ detuningHz }).unitary;
+      return czProcess(clock, clock, uv, expi(TAU * detuningHz * munizModelRydberg.durationS));
+    });
   });
+}
 
-  const thermal = thermalRabiScales(inputsUsed.lambDicke, inputsUsed.meanPhonons);
-  const thermalClocks = thermal.map(({ scale: s }) => resonantClockUnitary(s));
-  const temperature = { infidelity: 0, leakage: 0, loss: 0 };
-  thermal.forEach((a, i) => thermal.forEach((b, j) => {
-    const value = row(czProcess(thermalClocks[i], thermalClocks[j], uv));
-    const weight = a.weight * b.weight;
-    temperature.infidelity += weight * value.infidelity;
-    temperature.leakage += weight * value.leakage;
-    temperature.loss += weight * value.loss;
-  }));
-  const singlePulseThermalTransferError = thermal.reduce((s, { weight }, n) => s + weight * abs2(thermalClocks[n][0][0]), 0);
+function thermalRows(meanPhonons: number) {
+  const thermal = thermalRabiScales(munizFixedErrorInputs.lambDicke, meanPhonons);
+  const clocks = thermal.map(({ scale: s }) => resonantClockUnitary(s));
+  const singlePulse = thermal.reduce((s, { weight }, n) => s + weight * abs2(clocks[n][0][0]), 0);
+  const value = cachedRow(`thermal:${meanPhonons}`, () => {
+    const { uv } = reference();
+    const total: Row = { infidelity: 0, leakage: 0, loss: 0 };
+    thermal.forEach((a, i) => thermal.forEach((b, j) => {
+      const weight = a.weight * b.weight;
+      if (weight < 1e-15) return;
+      const value = row(czProcess(clocks[i], clocks[j], uv));
+      total.infidelity += weight * value.infidelity;
+      total.leakage += weight * value.leakage;
+      total.loss += weight * value.loss;
+    }));
+    return total;
+  });
+  return { value, singlePulse };
+}
 
-  const shifted = clockPulse({ lightShiftPeakHz: inputsUsed.clockLightShiftHz }).unitary;
-  const lightShift = row(czProcess(shifted, shifted, uv));
+function uvRow(key: string, params: RydbergPulseParameters, lifetimeS = Infinity) {
+  return cachedRow(key, () => {
+    const { clock } = reference();
+    return row(czProcess(clock.unitary, clock.unitary, uvAmplitudes(params, lifetimeS)));
+  });
+}
 
+const budgetCache = new Map<string, ErrorBudget>();
+
+const trim = (value: number, digits: number) => String(Number(value.toFixed(digits)));
+
+/**
+ * Recomputes the rows of Table II that follow from the given inputs; the rest are quoted. The default
+ * inputs are those measured in Muniz Appendix G.
+ */
+export function munizErrorBudget(inputs: ErrorInputs = DEFAULT_ERROR_INPUTS): ErrorBudget {
+  const key = JSON.stringify(inputs);
+  const cached = budgetCache.get(key);
+  if (cached) return cached;
+  const fixed = munizFixedErrorInputs;
+  const base = reference();
+
+  const staticDetuning = staticDetuningRow(inputs.clockDriftHz);
+  const temperature = thermalRows(inputs.meanPhonons);
+  const lightShift = cachedRow('light-shift', () => {
+    const shifted = clockPulse({ lightShiftPeakHz: fixed.clockLightShiftHz }).unitary;
+    return row(czProcess(shifted, shifted, base.uv));
+  });
   // Each basis input holds on average one atom in |c⟩ for both composites.
-  const clockTimeS = 2 * nominalClock.clockTimeS + munizModelRydberg.durationS;
-  const clockLoss = clockTimeS / inputsUsed.atomLifetimeS;
+  const clockTimeS = 2 * base.clock.clockTimeS + munizModelRydberg.durationS;
+  const clockLoss = clockTimeS / fixed.atomLifetimeS;
+  const uvT1 = uvRow(`t1:${inputs.rydbergLifetimeS}`, munizModelRydberg, inputs.rydbergLifetimeS);
+  const uvT2 = cachedRow(`t2:${inputs.rydbergT2StarS}`, () => gaussianAverage(z => czProcess(base.clock.unitary, base.clock.unitary,
+    uvAmplitudes({ ...munizModelRydberg, detuningHz: z / inputs.rydbergT2StarS / TAU }))));
+  const repeatability = cachedRow(`area:${inputs.uvAreaVariation}`, () => gaussianAverage(z => czProcess(base.clock.unitary, base.clock.unitary,
+    uvAmplitudes({ ...munizModelRydberg, rabiHz: munizModelRydberg.rabiHz * (1 + z * inputs.uvAreaVariation) }))));
 
-  const decayed = uvAmplitudes(munizModelRydberg, inputsUsed.rydbergLifetimeS);
-  const uvT1 = row(czProcess(nominalClock.unitary, nominalClock.unitary, decayed));
-
-  const uvT2 = averaged(z => czProcess(nominalClock.unitary, nominalClock.unitary,
-    uvAmplitudes({ ...munizModelRydberg, detuningHz: z / inputsUsed.rydbergT2StarS / TAU })));
-  const repeatability = averaged(z => czProcess(nominalClock.unitary, nominalClock.unitary,
-    uvAmplitudes({ ...munizModelRydberg, rabiHz: munizModelRydberg.rabiHz * (1 + z * inputsUsed.uvAreaVariation) })));
-
-  const quoted = (id: ErrorSourceId, leakageShare: 'leakage' | 'loss') => {
+  const quoted = (id: ErrorSourceId): Row => {
     const paper = munizTable2[id];
-    return { infidelity: paper.infidelity, leakage: leakageShare === 'leakage' ? paper.leakageOrLoss : 0,
-      loss: leakageShare === 'loss' ? paper.leakageOrLoss : 0 };
+    return { infidelity: paper.infidelity, leakage: paper.leakageOrLoss, loss: 0 };
   };
   const make = (id: ErrorSourceId, label: string, operation: 'clock' | 'uv', method: 'model' | 'paper', input: string,
-    value: { infidelity: number; leakage: number; loss: number }): ErrorBudgetItem => ({
-    id, label, operation, method, input, ...value, paper: munizTable2[id],
-  });
+    value: Row): ErrorBudgetItem => ({ id, label, operation, method, input, ...value, paper: munizTable2[id] });
   const items: ErrorBudgetItem[] = [
-    make('clock-static-detuning', '钟光静态失谐', 'clock', 'model', `高斯漂移 σ = ${inputsUsed.clockDriftHz} Hz`, staticDetuning),
-    make('clock-phase-noise', '钟光相位噪声', 'clock', 'paper', '自旋锁定测得的噪声谱，未公开逐点数据', quoted('clock-phase-noise', 'leakage')),
-    make('clock-temperature', '钟光温度效应', 'clock', 'model', `η = ${inputsUsed.lambDicke}，n̄ = ${inputsUsed.meanPhonons}`, temperature),
-    make('clock-scattering', '钟态阱光散射', 'clock', 'paper', `T₁ = ${inputsUsed.clockStateLifetimeS} s，两基态各半`, quoted('clock-scattering', 'leakage')),
-    make('clock-loss', '钟态期间丢失', 'clock', 'model', `原子寿命 ${inputsUsed.atomLifetimeS} s`, { infidelity: clockLoss, leakage: 0, loss: clockLoss }),
-    make('clock-light-shift', '钟光自身光移', 'clock', 'model', `峰值 ${inputsUsed.clockLightShiftHz} Hz，扣除时间平均`, lightShift),
-    make('uv-t1', '里德堡衰减', 'uv', 'model', `τ = ${inputsUsed.rydbergLifetimeS * 1e6} µs`, uvT1),
-    make('uv-t2star', '里德堡退相', 'uv', 'model', `T₂* = ${inputsUsed.rydbergT2StarS * 1e6} µs，σ = 1/T₂*`, uvT2),
-    make('uv-repeatability', '紫外脉冲面积重复性', 'uv', 'model', `面积 σ = ${inputsUsed.uvAreaVariation * 100}%`, repeatability),
+    make('clock-static-detuning', '钟光静态失谐', 'clock', 'model', `高斯漂移 σ = ${trim(inputs.clockDriftHz, 1)} Hz`, staticDetuning),
+    make('clock-phase-noise', '钟光相位噪声', 'clock', 'paper', '自旋锁定测得的噪声谱，未公开逐点数据', quoted('clock-phase-noise')),
+    make('clock-temperature', '钟光温度效应', 'clock', 'model', `η = ${fixed.lambDicke}，n̄ = ${trim(inputs.meanPhonons, 2)}`, temperature.value),
+    make('clock-scattering', '钟态阱光散射', 'clock', 'paper', `T₁ = ${fixed.clockStateLifetimeS} s，两基态各半`, quoted('clock-scattering')),
+    make('clock-loss', '钟态期间丢失', 'clock', 'model', `原子寿命 ${fixed.atomLifetimeS} s`, { infidelity: clockLoss, leakage: 0, loss: clockLoss }),
+    make('clock-light-shift', '钟光自身光移', 'clock', 'model', `峰值 ${fixed.clockLightShiftHz} Hz，扣除时间平均`, lightShift),
+    make('uv-t1', '里德堡衰减', 'uv', 'model', `τ = ${trim(inputs.rydbergLifetimeS * 1e6, 1)} µs`, uvT1),
+    make('uv-t2star', '里德堡退相', 'uv', 'model', `T₂* = ${trim(inputs.rydbergT2StarS * 1e6, 2)} µs，σ = 1/T₂*`, uvT2),
+    make('uv-repeatability', '紫外脉冲面积重复性', 'uv', 'model', `面积 σ = ${trim(inputs.uvAreaVariation * 100, 3)}%`, repeatability),
   ];
   const totals = items.reduce((sum, item) => ({
     infidelity: sum.infidelity + item.infidelity, leakage: sum.leakage + item.leakage, loss: sum.loss + item.loss,
   }), { infidelity: 0, leakage: 0, loss: 0 });
-  budget = { items, totals, reference: { infidelity: 1 - reference.fidelity, loss: reference.loss }, singlePulseThermalTransferError };
+  const budget: ErrorBudget = {
+    inputs, items, totals, reference: { infidelity: 1 - base.fidelity, loss: base.loss },
+    singlePulseThermalTransferError: temperature.singlePulse,
+  };
+  if (budgetCache.size > 500) budgetCache.clear();
+  budgetCache.set(key, budget);
   return budget;
 }

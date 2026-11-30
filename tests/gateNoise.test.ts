@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   circuitErrorSummary, drawGateFault, gateErrorRates, noisyProbabilities, type GateErrorRates,
 } from '../src/physics/gateNoise';
-import { munizErrorBudget } from '../src/physics/munizGateErrors';
+import { DEFAULT_ERROR_INPUTS, munizErrorBudget } from '../src/physics/munizGateErrors';
 import { CIRCUITS, createMachineRun, DEFAULT_MACHINE_CONFIG, machineExport, machineFrame } from '../src/physics/quantumComputer';
 import { importMachineRun } from '../src/physics/machineRunImport';
 import { MUNIZ_DEMO_PROFILE } from '../src/data/machineProfile';
@@ -115,6 +115,20 @@ describe('整机批次接入门误差', () => {
     expect(machineFrame(run, 0, faulted).representativeGateFault).toBeNull();
   });
 
+  it('误差预算模型按配置中的附录 G 输入采样：τ 由 65 µs 降到 20 µs 后门致故障由 12 增至 19', () => {
+    const budget = { ...DEFAULT_MACHINE_CONFIG, shots: 4096, gateErrors: 'muniz-budget' as const };
+    const faults = (rydbergLifetimeS: number) => createMachineRun({ ...budget, errorInputs: { ...DEFAULT_ERROR_INPUTS, rydbergLifetimeS } })
+      .attempts.filter(attempt => attempt.gateFault).map(attempt => attempt.gateFault!.kind);
+    expect(faults(65e-6).length).toBe(12);
+    const short = faults(20e-6);
+    expect([short.length, short.filter(kind => kind === 'loss').length]).toEqual([19, 13]);
+    // Inputs do not change the ideal and measured models.
+    const measured = createMachineRun({ ...budget, gateErrors: 'muniz-measured' });
+    const varied = createMachineRun({ ...budget, gateErrors: 'muniz-measured', errorInputs: { ...DEFAULT_ERROR_INPUTS, rydbergLifetimeS: 20e-6 } });
+    expect(varied.attempts).toEqual(measured.attempts);
+    expect(varied.outcomes).toEqual(measured.outcomes);
+  });
+
   it('导出再导入保留误差模型和逐轮门故障，篡改或缺少模型时拒绝', () => {
     const run = createMachineRun({ ...config, shots: 1024, gateErrors: 'muniz-budget' });
     const saved = JSON.parse(JSON.stringify(machineExport(run)));
@@ -135,5 +149,14 @@ describe('整机批次接入门误差', () => {
     const unknown = structuredClone(saved);
     unknown.config.gateErrors = 'noisy';
     expect(() => importMachineRun(JSON.stringify(unknown))).toThrow(/config.gateErrors/);
+    expect(saved.config.errorInputs).toEqual(DEFAULT_ERROR_INPUTS);
+    const outOfRange = structuredClone(saved);
+    outOfRange.config.errorInputs.rydbergLifetimeS = 1;
+    expect(() => importMachineRun(JSON.stringify(outOfRange))).toThrow(/config.errorInputs.rydbergLifetimeS/);
+    delete legacy.config.errorInputs;
+    expect(importMachineRun(JSON.stringify(legacy)).config.errorInputs).toEqual(DEFAULT_ERROR_INPUTS);
+    const adjusted = createMachineRun({ ...config, shots: 512, gateErrors: 'muniz-budget', errorInputs: { ...DEFAULT_ERROR_INPUTS, clockDriftHz: 80 } });
+    const adjustedSaved = JSON.parse(JSON.stringify(machineExport(adjusted)));
+    expect(JSON.parse(JSON.stringify(machineExport(importMachineRun(JSON.stringify(adjustedSaved)))))).toEqual(adjustedSaved);
   });
 });

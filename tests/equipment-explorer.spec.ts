@@ -464,3 +464,17 @@ test('整机与片段共享十分之一速度，调速从当前时间继续', as
   await expect(globalSpeed).toHaveValue('0.2');
   await expect(homeTime).toHaveValue(paused);
 });
+
+test('窄屏场景标签改用短名，无障碍名称保持设备全称', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#machine');
+  const imaging = page.getByTestId('equipment-label-imaging');
+  await expect(imaging).toHaveAccessibleName('放大荧光收集物镜');
+  await expect(imaging.locator('.qc-label-short')).toHaveText('物镜');
+  await expect(imaging.locator('.qc-label-short')).toBeVisible();
+  await expect(imaging.locator('.qc-label-full')).toBeHidden();
+  await expect(page.getByTestId('equipment-label-vacuum').locator('.qc-label-full')).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(imaging.locator('.qc-label-full')).toBeVisible();
+  await expect(imaging.locator('.qc-label-short')).toBeHidden();
+});

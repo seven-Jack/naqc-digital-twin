@@ -51,7 +51,8 @@ export interface MachineSceneProfile {
   arrayPitch: number;
   arrayY: number;
   motY: number;
-  labels: readonly { id: string; text: string; color: string; position: ScenePoint; offset: readonly [number, number] }[];
+  /** `short` replaces `text` on narrow screens, where eight full names crowd the scene. */
+  labels: readonly { id: string; text: string; short: string; color: string; position: ScenePoint; offset: readonly [number, number] }[];
   delivery: ScenePoint;
   collection: ScenePoint;
   paths: {
@@ -83,14 +84,14 @@ export const MUNIZ_DEMO_SCENE: MachineSceneProfile = {
   arrayPitch: 0.145,
   arrayY, motY,
   labels: [
-    { id: 'source', text: '原子源', color: 'vacuum', position: [-2.95, motY, 0], offset: [-16, 35] },
-    { id: 'table', text: '光学平台', color: 'vacuum', position: [-5.7, -1.60, 3.78], offset: [2, -8] },
-    { id: 'array', text: '原子阵列', color: 'science', position: [0, arrayY, 0], offset: [47, 23] },
-    { id: 'slm', text: 'SLM 固定光镊', color: 'tweezer', position: [-7.27, 0.28, 1.64], offset: [-12, -17] },
-    { id: 'aod', text: 'AOD 搬运光镊', color: 'transport', position: [-7.48, 0.12, -1.30], offset: [-28, -24] },
-    { id: 'vacuum', text: '真空腔', color: 'vacuum', position: [-1.15, arrayY + 0.45, 0.3], offset: [-30, -24] },
-    { id: 'imaging', text: '荧光收集物镜', color: 'imaging', position: [0.35, arrayY, 2.55], offset: [-82, -12] },
-    { id: 'gate', text: '门与探测激光', color: 'gate', position: [6.50, arrayY, 1.82], offset: [0, -24] },
+    { id: 'source', text: '原子源', short: '原子源', color: 'vacuum', position: [-2.95, motY, 0], offset: [-16, 35] },
+    { id: 'table', text: '光学平台', short: '平台', color: 'vacuum', position: [-5.7, -1.60, 3.78], offset: [2, -8] },
+    { id: 'array', text: '原子阵列', short: '阵列', color: 'science', position: [0, arrayY, 0], offset: [47, 23] },
+    { id: 'slm', text: 'SLM 固定光镊', short: 'SLM', color: 'tweezer', position: [-7.27, 0.28, 1.64], offset: [-12, -17] },
+    { id: 'aod', text: 'AOD 搬运光镊', short: 'AOD', color: 'transport', position: [-7.48, 0.12, -1.30], offset: [-28, -24] },
+    { id: 'vacuum', text: '真空腔', short: '真空腔', color: 'vacuum', position: [-1.15, arrayY + 0.45, 0.3], offset: [-30, -24] },
+    { id: 'imaging', text: '荧光收集物镜', short: '物镜', color: 'imaging', position: [0.35, arrayY, 2.55], offset: [-82, -12] },
+    { id: 'gate', text: '门与探测激光', short: '门光', color: 'gate', position: [6.50, arrayY, 1.82], offset: [0, -24] },
   ],
   delivery, collection,
   paths: {
