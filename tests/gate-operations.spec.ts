@@ -66,3 +66,61 @@ test('GHZ 可选第二个原子对，H 门与未执行的门分别显示相应�
   await expect(gates.getByRole('button', { name: '播放此门' })).toBeDisabled();
   await expect(page.getByTestId('quantum-scene-canvas')).not.toHaveAttribute('data-active-path', /.+/);
 });
+
+test('脉冲曲线按实际时长同步布居、慢放倍数与模型参数，三维门光跟随脉冲包络', async ({ page }) => {
+  await page.goto('/#machine/gates');
+  const gates = page.getByRole('region', { name: '门操作演示' });
+  const time = page.getByRole('slider', { name: '演示时间轴' });
+  const canvas = page.getByTestId('quantum-scene-canvas');
+  const trace = gates.getByRole('figure', { name: '脉冲与布居曲线' });
+  const scale = gates.getByTestId('gate-timescale');
+  const summary = gates.getByTestId('gate-cz-summary');
+  await expect(trace).toHaveAttribute('data-pulse', 'rydberg');
+  await expect(trace).not.toHaveAttribute('data-progress', /.+/);
+  await expect(gates.getByRole('button', { name: /钟跃迁转存/ })).toContainText('260 µs');
+  await expect(gates.getByRole('button', { name: /里德堡激发与阻塞/ })).toContainText('136 ns');
+  await expect(summary).toContainText('3.126 rad');
+  await expect(summary).toContainText('99.995%');
+  await expect(summary).toContainText('0.080%');
+
+  await time.fill('7731');
+  await expect(gates).toHaveAttribute('data-phase', 'rydberg');
+  await expect(trace).toContainText('t = 67.8 ns / 136 ns');
+  await expect(trace).toContainText(/\|cc⟩\s*60\.5%/);
+  await expect(trace).toContainText(/\|W⟩\s*39\.5%/);
+  await expect(canvas).toHaveAttribute('data-rydberg-drive', '0.940');
+  await expect(canvas).toHaveAttribute('data-clock-drive', '0.070');
+  await expect(scale).toContainText('204 ms');
+  await expect(scale).toContainText('1.5 × 10⁶');
+  await gates.getByRole('combobox', { name: '门操作播放速度' }).selectOption('0.1');
+  await expect(scale).toContainText('2.04 s');
+  await expect(scale).toContainText('1.5 × 10⁷');
+  await gates.getByRole('combobox', { name: '理想输入分量' }).selectOption('01');
+  await expect(trace).toContainText(/\|0r⟩\s*87\.\d%/);
+  await expect(time).toHaveValue('7731');
+
+  await time.fill('7527');
+  await expect(trace).toHaveAttribute('data-pulse', 'clock-shelve');
+  await expect(trace).toContainText(/\|0c⟩\s*50\.0%/);
+  await expect(trace).toContainText('t = 130 µs / 260 µs');
+  await expect(canvas).toHaveAttribute('data-clock-drive', '0.940');
+  await time.fill('7476');
+  await expect(canvas).toHaveAttribute('data-clock-drive', '0.070');
+  await time.fill('7935');
+  await expect(trace).toHaveAttribute('data-pulse', 'clock-return');
+  await expect(trace).toContainText(/\|01⟩\s*50\.0%/);
+
+  await gates.getByText('脉冲参数：刊载值与本页模型').click();
+  const table = gates.getByRole('table');
+  await expect(table).toContainText('0.733 rad');
+  await expect(table).toContainText('−649 kHz');
+  await expect(table).toContainText('8.915 MHz（求解）');
+  await expect(table).toContainText('65 + 130 + 65 µs');
+
+  await page.getByRole('link', { name: '查看第 1 个门 · H（q0）', exact: true }).click();
+  await time.fill('6500');
+  await expect(trace).toHaveAttribute('data-pulse', 'raman');
+  await expect(trace).toContainText('t = 17.5 µs / 35.7 µs');
+  await expect(trace).toContainText(/\|1⟩\s*14\.\d%/);
+  await expect(gates.getByTestId('gate-cz-summary')).toHaveCount(0);
+});
