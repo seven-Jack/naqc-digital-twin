@@ -5,9 +5,13 @@ import {
   type MachineAttemptRecord, type MachineEvent, type OccupancyObservation, type OccupancyDecision, type OccupancyPlayback,
 } from './machineProtocol';
 import { validateMachineSchedule } from './machineSchedule';
+import {
+  drawGateFault, gateErrorRates, GATE_ERROR_MODELS, noisyProbabilities, type GateErrorModel, type GateFault,
+} from './gateNoise';
 
 export type { MachineStage, MachineStageId } from '../data/machineProfile';
 export type { MachineProtocol } from './machineProtocol';
+export type { GateErrorModel, GateFault } from './gateNoise';
 export const { rows: MACHINE_ROWS, columns: MACHINE_COLUMNS } = MUNIZ_DEMO_PROFILE.array;
 export const { stages: MACHINE_STAGES, durationMs: MACHINE_DURATION_MS } = MUNIZ_DEMO_PROFILE.timeline;
 
@@ -45,10 +49,13 @@ export interface MachineConfig {
   readoutError: number;
   atomLossProbability: number;
   seed: number;
+  /** Gate error model applied in sampling; 'ideal' keeps exact H and CZ matrices. */
+  gateErrors: GateErrorModel;
 }
 
 export const DEFAULT_MACHINE_CONFIG: MachineConfig = {
   circuit: 'bell', basis: 'Z', shots: 256, loadProbability: 0.62, readoutError: 0.025, atomLossProbability: 0, seed: 171,
+  gateErrors: 'ideal',
 };
 
 export interface MachineSite {
@@ -88,6 +95,8 @@ export interface MachineAttempt {
   status: 'assembly-failed' | 'atom-lost' | 'measured';
   lostQubits: readonly number[];
   bitstring: string | null;
+  /** First leakage or loss caused by a CZ in this attempt, if any. */
+  gateFault?: GateFault;
 }
 
 export interface MachineRun {
@@ -138,10 +147,14 @@ export interface MachineFrame {
   representativeReady: boolean;
   representativeBitstring: string | null;
   representativeLostQubits: readonly number[];
+  /** Leakage or loss of the selected attempt caused by a CZ, once its readout is visible. */
+  representativeGateFault: GateFault | null;
   visibleAttempts: number;
   visibleShots: number;
   visibleRejectedShots: number;
   visibleLostShots: number;
+  /** Processed attempts whose atom left the qubit subspace during a CZ. */
+  visibleGateFaults: { leakage: number; loss: number };
   outcomeCounts: number[];
   latestBitstring: string | null;
 }
@@ -159,6 +172,7 @@ function normalizeConfig(input: Partial<MachineConfig>): MachineConfig {
     readoutError: finiteWithin(input.readoutError, 0, 0.5, defaults.readoutError),
     atomLossProbability: finiteWithin(input.atomLossProbability, 0, 1, defaults.atomLossProbability),
     seed: Math.round(finiteWithin(input.seed, 0, 0xffffffff, defaults.seed)),
+    gateErrors: GATE_ERROR_MODELS.find(model => model === input.gateErrors) ?? defaults.gateErrors,
   };
 }
 
@@ -396,6 +410,8 @@ export function createMachineRun(
   const loadRandom = seededRandom(config.seed);
   const readoutRandom = seededRandom(config.seed ^ 0x9e3779b9);
   const lossRandom = seededRandom(config.seed ^ 0x85ebca6b);
+  const gateRandom = seededRandom(config.seed ^ 0xc2b2ae35);
+  const rates = gateErrorRates(config.gateErrors);
   const registerStart = registerRow * columns + Math.floor((columns - circuit.qubits) / 2);
   const qubits = Array.from({ length: circuit.qubits }, (_, qubit) => qubit);
   const targets = qubits.map(qubit => registerStart + qubit);
@@ -423,7 +439,9 @@ export function createMachineRun(
   const geometry = representativeGeometry(sites, firstArrangement.routes);
   const analysisGates = config.basis === 'X' ? qubits.map(hadamard) : [];
   const ideal = idealProbabilities(circuit, analysisGates);
-  const readout = expectedReadout(ideal, config.readoutError, circuit.qubits);
+  // Gate noise changes what the register holds before readout; the ideal column stays the target.
+  const prepared = rates ? noisyProbabilities(circuit.qubits, [...circuit.gates, ...analysisGates], rates) : ideal;
+  const readout = expectedReadout(prepared, config.readoutError, circuit.qubits);
   const outcomes = ideal.map((idealProbability, index): MachineOutcome => ({
     bitstring: index.toString(2).padStart(circuit.qubits, '0'), idealProbability,
     readoutProbability: readout[index], count: 0,
@@ -445,14 +463,18 @@ export function createMachineRun(
     }
     // Fixed random draws per attempt preserve pairing when comparing settings.
     const randomOutcome = readoutRandom();
-    const lostQubits = qubits.filter(() => lossRandom() < config.atomLossProbability);
+    const endLosses = qubits.filter(() => lossRandom() < config.atomLossProbability);
+    // Leakage leaves an atom in |c⟩; the survival check sees it outside the qubit subspace like a loss.
+    const gateFault = rates ? drawGateFault(circuit.gates, rates, gateRandom) : null;
     if (activeQubits < circuit.qubits) {
       rejectedShots++;
       return { loadedCount, activeQubits, status: 'assembly-failed', lostQubits: [], bitstring: null };
     }
+    const lostQubits = gateFault && !endLosses.includes(gateFault.qubit)
+      ? [...endLosses, gateFault.qubit].sort((a, b) => a - b) : endLosses;
     if (lostQubits.length > 0) {
       lostShots++;
-      return { loadedCount, activeQubits, status: 'atom-lost', lostQubits, bitstring: null };
+      return { loadedCount, activeQubits, status: 'atom-lost', lostQubits, bitstring: null, ...(gateFault ? { gateFault } : {}) };
     }
     const outcome = outcomes[sampleOutcome(readout, randomOutcome)];
     outcome.count++;
@@ -535,11 +557,13 @@ export function machineFrame(run: MachineRun, timeMs: number, selectedAttempt = 
   let visibleShots = 0;
   let visibleRejectedShots = 0;
   let visibleLostShots = 0;
+  const visibleGateFaults = { leakage: 0, loss: 0 };
   const outcomeCounts = run.outcomes.map(() => 0);
   for (let index = 0; index < visibleAttempts; index++) {
     const attempt = run.attempts[index];
     if (attempt.status === 'assembly-failed') visibleRejectedShots++;
     if (attempt.status === 'atom-lost') visibleLostShots++;
+    if (attempt.gateFault) visibleGateFaults[attempt.gateFault.kind]++;
     if (attempt.bitstring !== null) {
       visibleShots++;
       latestBitstring = attempt.bitstring;
@@ -561,6 +585,7 @@ export function machineFrame(run: MachineRun, timeMs: number, selectedAttempt = 
       && event.startMs <= elapsedMs && elapsedMs < event.endMs).length === 2;
   const representativeBitstring = representative?.bitstring ?? null;
   const representativeLostQubits = representative?.lostQubits ?? [];
+  const representativeGateFault = representative?.gateFault ?? null;
   let atoms = [...run.rearrangedAtoms];
   const loadedAtoms = attemptIndex === 0 ? run.loadedAtoms : record?.loadedAtoms;
   const initialMoves = attemptIndex === 0 ? run.moves : record?.initialMoves;
@@ -625,7 +650,7 @@ export function machineFrame(run: MachineRun, timeMs: number, selectedAttempt = 
     stage, stageIndex, stageStartMs: stage.startMs, stageEndMs: stage.endMs,
     elapsedMs, progress: elapsedMs / run.durationMs, stageProgress, complete, atoms, activeMove,
     activeQubits, gateIndex, gateProgress, stageSkipped, stageSkipReason: skippedEvent?.reason ?? null, occupancy,
-    representativeReady, representativeBitstring, representativeLostQubits,
-    visibleAttempts, visibleShots, visibleRejectedShots, visibleLostShots, outcomeCounts, latestBitstring,
+    representativeReady, representativeBitstring, representativeLostQubits, representativeGateFault,
+    visibleAttempts, visibleShots, visibleRejectedShots, visibleLostShots, visibleGateFaults, outcomeCounts, latestBitstring,
   };
 }
