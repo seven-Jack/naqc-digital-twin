@@ -2,6 +2,17 @@
 
 本页记录网站部署、科研资料归档及同装置实测收件。483/460 nm 为演示光路，正式装置配置待定。[网站交付清单](WHOLE_MACHINE_DELIVERY.md) · [科研项目清单](PROJECT_CHECKLIST.md)
 
+## 整机网站 v0.4.0
+
+| 交付检查 | 回执 |
+| --- | --- |
+| 门脉冲动力学 | 钟光 260 µs、紫外 136 ns、拉曼 X(π/2) 35.7 µs 的曲线跟随整机时间轴。紫外 CZ 模型保真度 99.995%，衰减丢失 0.080%/对，静态失谐曲率 2.79，论文附录 G 为 0.075%/对和 2.9。[验收记录](VALIDATION.md#整机门脉冲动力学v040) · [模型与复核](../references/knowledge/muniz-cz-pulse-dynamics.md) |
+| 候选构建 | 合并提交 `641caa9`，标签 `v0.4.0`。255 项单元测试、52 项生产浏览器用例和生产构建通过。[合并记录 #24](https://github.com/seven-Jack/naqc-digital-twin/pull/24) |
+| 线上发布 | GitHub Pages 部署运行 `46418926436`。北京时间 2026-11-30 20:29 核对应用版本 0.4.0 及 15/15 个静态文件的 SHA-256，5/5 项公网 Chromium 交互通过。[部署记录](https://github.com/seven-Jack/naqc-digital-twin/actions/runs/46418926436) · [逐文件回执](https://github.com/seven-Jack/naqc-digital-twin/releases/download/v0.4.0/live-static.json) · [线上交互回执](https://github.com/seven-Jack/naqc-digital-twin/releases/download/v0.4.0/browser-acceptance.json) |
+| 发布包 | `neutral-atom-digital-twin-v0.4.0.zip` 的 SHA-256 为 `1bca31d4e30b09023ded40ce15e3029ffc6584dd23c58ca3505a486841d11458`。[GitHub v0.4.0](https://github.com/seven-Jack/naqc-digital-twin/releases/tag/v0.4.0) |
+
+公网交互覆盖首页版本、门操作的紫外步与钟光步、真空腔深链和 390 px 门操作曲线。曲线为理想幺正演化，批次采样仍按理想门矩阵计算。Senoo 同装置双曝光 CAL 继续收件，冻结后再开启独立 VAL。[六项科研依赖](WHOLE_MACHINE_DELIVERY.md#正式定量验收仍需六项证据)
+
 ## 整机网站 v0.3.0
 
 | 交付检查 | 回执 |
