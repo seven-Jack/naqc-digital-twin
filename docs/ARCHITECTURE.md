@@ -13,7 +13,7 @@ React 和 TypeScript 提供面板及单一参数状态。Vite 打包静态文件
 - `src/machine/MachineDashboard.tsx` 持有演示配置、所选协议、尝试编号与播放时刻。各视图共用一帧。标准协议使用 JSON v2，补位协议使用 v3，保存配置、种子和逐次几何、事件、观测与判决。`src/physics/machineRunImport.ts` 校验并读取本地文件，播放器直接使用保存的运行。旧文件缺失的逐轮布局标为缺测。
 - `src/scene/machineSceneFrame.ts` 将播放帧按光路配置投影为显示状态。Three.js 场景和光路说明共用投影，WebGL 不可用时同一帧驱动二维阵列和光路说明。门阶段的钟光与紫外光强度取自脉冲包络。
 - `src/physics/munizGateDynamics.ts` 计算 Muniz 门集的脉冲级演化：Blackman YXY 钟光复合脉冲按解析旋转求解，紫外 CZ 按附录 E 的哈密顿量做四阶 Runge–Kutta 积分，拉曼 H 门按方波旋转。模块只用 SI 量，不依赖 React 或 Three.js。`src/machine/gatePulseTraces.ts` 把结果整理为各步、各输入分量的曲线，`GatePulseTrace.tsx` 以 SVG 绘制并按整机时间轴移动游标。
-- `src/physics/munizGateErrors.ts` 用同一脉冲模型组合两原子的转存、紫外和返回，按附录 G 的输入重算 Table II 的误差预算，结果在首次使用时计算并缓存。`src/physics/gateNoise.ts` 把预算或论文实测值换算为每个 CZ 的泄漏、丢失和去极化概率，以及每个 H 的去极化概率，并用 8 × 8 以内的密度矩阵计算带门误差的计算基布居。`quantumComputer.ts` 在配置 `gateErrors` 不为 `ideal` 时调用它，门故障使用独立的随机数序列，记录在各轮的 `gateFault`。
+- `src/physics/munizGateErrors.ts` 用同一脉冲模型组合两原子的转存、紫外和返回，按附录 G 的输入重算 Table II 的误差预算，结果在首次使用时计算并缓存。五个附录 G 输入可调，每行只依赖一个输入，按输入值分别缓存；整份预算按完整输入缓存。整机面板用 `useDeferredValue` 计算批次与预算，拖动输入或改变尝试次数时界面先响应，计算完成后再提交。`src/physics/gateNoise.ts` 把预算或论文实测值换算为每个 CZ 的泄漏、丢失和去极化概率，以及每个 H 的去极化概率，并用 8 × 8 以内的密度矩阵计算带门误差的计算基布居。`quantumComputer.ts` 在配置 `gateErrors` 不为 `ideal` 时调用它，门故障使用独立的随机数序列，记录在各轮的 `gateFault`。
 - `src/data/hardwareEvidence.ts` 存放真机实验出处与条件，供 `HardwareEvidence.tsx` 展示。求解器使用独立的仿真假设。
 - `src/data/yb171AtomicSnapshot.generated.json` 固定本地原子数据库版本并保留来源、条件与证据状态。演示 v3 的 578 nm 通道引用该快照的 T3 跃迁，装置驱动参数由未来的同装置观测填入。
 
