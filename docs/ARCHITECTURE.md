@@ -1,6 +1,6 @@
 # 架构
 
-React 和 TypeScript 提供面板及单一参数状态。Vite 打包静态文件。主场景直接使用 Three.js，便于显式控制渲染帧与资源释放。科学曲线使用 SVG，保持轴、图例及探针可读。
+React 和 TypeScript 提供面板及单一参数状态。Vite 打包静态文件，three.js 与 React 各成一个分块，应用代码单独成块，版本更新后浏览器可继续使用已缓存的库分块。主场景直接使用 Three.js，便于显式控制渲染帧与资源释放。科学曲线使用 SVG，保持轴、图例及探针可读。
 
 由原子数据库和文献知识库支撑的下一版设计见 [¹⁷¹Yb 整机数字孪生架构方案](DIGITAL_TWIN_ARCHITECTURE_PROPOSAL.md)。
 
@@ -15,6 +15,8 @@ React 和 TypeScript 提供面板及单一参数状态。Vite 打包静态文件
 - `src/physics/munizGateDynamics.ts` 计算 Muniz 门集的脉冲级演化：Blackman YXY 钟光复合脉冲按解析旋转求解，紫外 CZ 按附录 E 的哈密顿量做四阶 Runge–Kutta 积分，拉曼 H 门按方波旋转。模块只用 SI 量，不依赖 React 或 Three.js。`src/machine/gatePulseTraces.ts` 把结果整理为各步、各输入分量的曲线，`GatePulseTrace.tsx` 以 SVG 绘制并按整机时间轴移动游标。
 - `src/physics/munizGateErrors.ts` 用同一脉冲模型组合两原子的转存、紫外和返回，按附录 G 的输入重算 Table II 的误差预算，结果在首次使用时计算并缓存。五个附录 G 输入可调，每行只依赖一个输入，按输入值分别缓存；整份预算按完整输入缓存。整机面板用 `useDeferredValue` 计算批次与预算，拖动输入或改变尝试次数时界面先响应，计算完成后再提交。`src/physics/gateNoise.ts` 把预算或论文实测值换算为每个 CZ 的泄漏、丢失和去极化概率，以及每个 H 的去极化概率，并用 8 × 8 以内的密度矩阵计算带门误差的计算基布居。`quantumComputer.ts` 在配置 `gateErrors` 不为 `ideal` 时调用它，门故障使用独立的随机数序列，记录在各轮的 `gateFault`。
 - `src/data/hardwareEvidence.ts` 存放真机实验出处与条件，供 `HardwareEvidence.tsx` 展示。求解器使用独立的仿真假设。
+- `src/physics/machineRealTiming.ts` 把所选尝试的各阶段换算为论文报告的真实时长。每个步骤记录类别、时长、证据类型（论文值、推算、未报告、跳过）和所引论文的章节；跳过与否读取补位记录的事件，标准流程按尝试的装配结果判断。`realElapsedS` 把回放帧换算为真实时刻，`batchRealDurationS` 对整批求和。模块不依赖 React，单位为秒。`src/machine/RealTimingPanel.tsx` 展示比例条、类别占比、逐阶段步骤和同平台其他配置的时序，时间轴旁的真实时钟读取同一结果。
+- `src/data/platformTimeline.ts` 记录同一平台的八个进展节点，每条标明期刊论文、预印本、公司公告或官方博客，由 `HardwareEvidence.tsx` 展示。`src/data/equipmentParameters.ts` 按设备列出带章节的公开参数，并区分门实验、门实验引用的本装置论文和同平台分区装置，设备详情的「公开参数」读取它。
 - `src/data/yb171AtomicSnapshot.generated.json` 固定本地原子数据库版本并保留来源、条件与证据状态。演示 v3 的 578 nm 通道引用该快照的 T3 跃迁，装置驱动参数由未来的同装置观测填入。
 
 当前批次模型使用矩形网格与连续寄存器位点。演示配置的几何和阶段时长分别描述示意场景与浏览器时间。更换真实装置时，按其分区、连通性和实验时标补充相应的模型与配置。
