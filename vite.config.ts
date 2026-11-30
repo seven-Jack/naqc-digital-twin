@@ -11,5 +11,19 @@ export default defineConfig({
     },
   ],
   base: './',
+  build: {
+    // Libraries change less often than the app, so returning visitors keep them cached across releases.
+    // three.js ships as a single module of about 554 kB, above the default 500 kB warning.
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/node_modules/three/')) return 'three';
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';
+          return undefined;
+        },
+      },
+    },
+  },
   test: { include: ['tests/**/*.test.ts'] },
 });
