@@ -2,6 +2,18 @@
 
 本页记录网站部署、科研资料归档及同装置实测收件。483/460 nm 为演示光路，正式装置配置待定。[网站交付清单](WHOLE_MACHINE_DELIVERY.md) · [科研项目清单](PROJECT_CHECKLIST.md)
 
+## 整机网站 v0.5.0
+
+| 交付检查 | 回执 |
+| --- | --- |
+| CZ 误差预算 | 七项按附录 G 输入重算，两项引用论文。合计 0.388%，泄漏或丢失 0.225%；论文为 0.375% 和 0.211%。独立 scipy 复算与浏览器结果相差小于 2%。[验收记录](VALIDATION.md#整机门误差预算v050) · [逐项复算](../references/knowledge/muniz-cz-pulse-dynamics.md#附录-g-误差预算的重算) |
+| 整机门误差 | 实测模型下种子 171、4,096 次 Bell 得 3 次 CZ 致泄漏、9 次 CZ 致丢失和 4,084 个有效位串。默认理想门的批次与导出不变，旧记录按理想门导入。 |
+| 候选构建 | 合并提交 `cc39be8`，标签 `v0.5.0`。272 项单元测试、54 项生产浏览器用例和生产构建通过。[合并记录 #25](https://github.com/seven-Jack/naqc-digital-twin/pull/25) |
+| 线上发布 | GitHub Pages 部署运行 `46426518073`。北京时间 2026-11-30 21:16 核对应用版本 0.5.0 及 15/15 个静态文件的 SHA-256，7/7 项公网 Chromium 交互通过。[部署记录](https://github.com/seven-Jack/naqc-digital-twin/actions/runs/46426518073) · [逐文件回执](https://github.com/seven-Jack/naqc-digital-twin/releases/download/v0.5.0/live-static.json) · [线上交互回执](https://github.com/seven-Jack/naqc-digital-twin/releases/download/v0.5.0/browser-acceptance.json) |
+| 发布包 | `neutral-atom-digital-twin-v0.5.0.zip` 的 SHA-256 为 `6e79343ab6db8872fc18b9ec843f31f1b495699d85eec9df54e9d52db13bb57f`。[GitHub v0.5.0](https://github.com/seven-Jack/naqc-digital-twin/releases/tag/v0.5.0) |
+
+公网交互在 v0.4.0 的五项之外，新增误差预算与实测门误差计数，以及补位协议第 369 轮的 CZ 泄漏提示。钟光相位噪声和阱光散射两项为引用值，去极化近似不保留相干误差的相位结构。Senoo 同装置双曝光 CAL 继续收件，冻结后再开启独立 VAL。[六项科研依赖](WHOLE_MACHINE_DELIVERY.md#正式定量验收仍需六项证据)
+
 ## 整机网站 v0.4.0
 
 | 交付检查 | 回执 |
