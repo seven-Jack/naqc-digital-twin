@@ -1,5 +1,24 @@
-import { ArrowUpRight, BookOpen, ExternalLink } from 'lucide-react';
+import { ArrowUpRight, BookOpen, ExternalLink, Milestone } from 'lucide-react';
 import { hardwareComparisons, munizEvidence as reference } from '../data/hardwareEvidence';
+import { atomComputingMilestones } from '../data/platformTimeline';
+
+function PlatformTimeline() {
+  return <section className="md-platform-timeline" aria-labelledby="platform-timeline-heading">
+    <h3 id="platform-timeline-heading"><Milestone size={15} aria-hidden="true" />同一平台的进展</h3>
+    <p>本页依据 Atom Computing 的 ¹⁷¹Yb 核自旋平台。论文与预印本报告实验结果，公司公告和博客给出规模与计划。</p>
+    <ol>
+      {atomComputingMilestones.map(item => <li key={item.date + item.title} data-kind={item.kind}>
+        <time dateTime={/^\d{4}(-\d{2})?/.exec(item.date)?.[0]}>{item.date}</time>
+        <div>
+          <p className="md-milestone-head"><b>{item.title}</b><em>{item.kind}</em></p>
+          <p className="md-milestone-figure">{item.figure}</p>
+          <p>{item.detail}</p>
+          <a href={item.source.url} target="_blank" rel="noreferrer">{item.source.label} <ArrowUpRight size={13} /></a>
+        </div>
+      </li>)}
+    </ol>
+  </section>;
+}
 
 export function HardwareEvidence() {
   return <section className="md-hardware md-panel" id="hardware-evidence" aria-labelledby="hardware-evidence-heading">
@@ -43,7 +62,8 @@ export function HardwareEvidence() {
           <a href={item.url} target="_blank" rel="noreferrer">{item.author} · {item.sources} <ArrowUpRight size={13} /></a>
         </article>)}
       </div>
-      <p className="md-evidence-note">上述为各论文报告的实验配置或实测指标。演示按公开流程组织，仿真输入、播放时间和输出只描述本页模型。</p>
+      <PlatformTimeline />
+      <p className="md-evidence-note">上述为各论文报告的实验配置或实测指标，以及标明类别的公司公告。演示按公开流程组织，仿真输入、播放时间和输出只描述本页模型。</p>
     </div>
   </section>;
 }

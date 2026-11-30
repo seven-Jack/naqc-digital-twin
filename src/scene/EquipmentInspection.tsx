@@ -3,6 +3,7 @@ import { ArrowLeft, Atom, Box, Camera, ChevronRight, Crosshair, ExternalLink, Gr
 import { equipmentIds, machineEquipment, type EquipmentId } from '../data/machineEquipment';
 import { ApparatusDimensions } from './ApparatusDimensions';
 import { equipmentResources } from '../data/equipmentResources';
+import { equipmentParameters, parameterSources } from '../data/equipmentParameters';
 import { closeEquipment, openEquipment, restoreEquipmentFocus } from './equipmentNavigation';
 import './equipment-inspection.css';
 
@@ -82,6 +83,19 @@ export function EquipmentInspection({ id, slot, split, part, setSplit, setPart, 
           <span>{String(i + 1).padStart(2, '0')}</span>{p.label}<ChevronRight size={14} />
         </button>)}</div>
         <p className="eq-part-desc" aria-live="polite">{selected ? selected.description : '点选部件可在模型中定位并查看用途。'}</p>
+        <details className="eq-boundary eq-parameters" open key={`parameters-${id}`}>
+          <summary>公开参数</summary>
+          <dl>{equipmentParameters[id].map(parameter => {
+            const source = parameterSources[parameter.source];
+            return <div key={parameter.name}>
+              <dt>{parameter.name}</dt>
+              <dd>{parameter.value}<small>
+                <a href={source.url} target="_blank" rel="noreferrer">{source.label} · {parameter.section}</a>
+                {parameter.source !== 'gates' && <span>{source.relation}</span>}
+              </small></dd>
+            </div>;
+          })}</dl>
+        </details>
         {(id === 'array' || id === 'source' || id === 'vacuum') && <details className="eq-boundary" key={`dimensions-${id}`}>
           <summary>{id === 'array' ? '实验阵列尺寸' : '两腔输运尺寸'}</summary>
           <ApparatusDimensions initial={id === 'array' ? 'array' : 'transport'} fixed />
