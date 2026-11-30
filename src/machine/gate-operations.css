@@ -112,3 +112,4 @@
   .gate-trace-time { margin-left: 0; }
   .gate-params table { font-size: 10px; }
 }
+.gate-summary a { color: var(--md-accent-ink); }
