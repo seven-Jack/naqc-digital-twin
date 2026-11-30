@@ -1,8 +1,26 @@
 import type { MachineOpticalHighlight } from '../data/machineSceneProfile';
 import type { MachineProfile } from '../data/machineProfile';
-import { pulseAt } from './gateSequence';
+import { pulseAt, pulseProgress } from './gateSequence';
 import type { MachineFrame } from '../physics/quantumComputer';
+import { clockCompositeDurationS, clockEnvelope } from '../physics/munizGateDynamics';
 import type { EquipmentId } from '../data/machineEquipment';
+
+const idleGateBeam = 0.07;
+const litGateBeam = 0.94;
+
+/** Gate beam strengths that follow the drive of the current pulse: Blackman clock elements, square UV. */
+function gateDrive(frame: MachineFrame, highlight: MachineOpticalHighlight | null) {
+  const drive = { clock: idleGateBeam, rydberg: idleGateBeam };
+  if (frame.stage.id !== 'gates' || frame.gateProgress === undefined || frame.activeQubits.length !== 2) return drive;
+  const { pulse, progress } = pulseProgress('CZ', frame.gateProgress);
+  if (highlight !== pulse) return drive;
+  if (pulse === 'rydberg') drive.rydberg = litGateBeam;
+  else {
+    const { envelope } = clockEnvelope(progress * clockCompositeDurationS);
+    drive.clock = idleGateBeam + (litGateBeam - idleGateBeam) * envelope;
+  }
+  return drive;
+}
 
 function opticalHighlight(frame: MachineFrame): MachineOpticalHighlight | null {
   const { stage, atoms, activeQubits, gateProgress = 0.5, representativeReady } = frame;
@@ -44,6 +62,7 @@ export function projectMachineScene(frame: MachineFrame, profile: MachineProfile
   }
 
   const darkBit = profile.readoutBrightBit === '0' ? '1' : '0';
+  const drive = gateDrive(frame, highlight);
   const descriptor = highlight === null ? null : profile.scene.highlights[highlight];
   const activePath = descriptor === null ? null : {
     id: highlight,
@@ -85,8 +104,8 @@ export function projectMachineScene(frame: MachineFrame, profile: MachineProfile
       science: trapStrength * scienceWeight,
       transport: highlight === 'transport' ? pulse : 0.045,
       objective: trapStrength,
-      clock: highlight === 'clock-shelve' || highlight === 'clock-return' ? pulse : 0.07,
-      rydberg: highlight === 'rydberg' ? pulse : 0.07,
+      clock: drive.clock,
+      rydberg: drive.rydberg,
       probe: highlight === 'readout' || occupancyExposure ? pulse : highlight === 'preparation' ? 0.48 : 0.06,
       cooling: highlight === 'cooling' ? pulse : 0,
       grid: cooling ? 0.12 : 0.30,

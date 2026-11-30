@@ -18,6 +18,7 @@
 | 核对双原子能移两轴误差、2.4 µm 阻塞 Rabi 和刊版频率 | [扩展数据图 5f、4f 文献复现](senoo-pair-reproduction.md) |
 | 核对 4.242 MHz 与 4.49 MHz 的窗口相位、残差与采样歧义 | [扩展数据图 4e、4f 频率核对](senoo-ed4-rabi-frequency-audit.md) |
 | 复现三种 CZ gRB 筛选、反推有效分母及核对每门丢失 | [图 3b–d CZ 文献复现](senoo-cz-reproduction.md) |
+| 核对整机门操作面板的 Muniz 脉冲参数、紫外 CZ 模型求解及附录 G 的衰减与失谐对照 | [Muniz 门脉冲动力学](muniz-cz-pulse-dynamics.md) |
 | 核对 Bell 四态布居、奇偶振荡和修正前后保真度 | [图 1c Bell 文献复现](senoo-bell-reproduction.md) |
 | 对照钟比特 Bell 映射后的布居、奇偶振荡及可约束的损失 | [图 1d 钟比特 Bell 映射复现](senoo-clock-bell-mapping-reproduction.md) |
 | 复现阻塞制备 Bell 态的两级映射，比较图 1c、1d 的同口径结果 | [图 2f PXP Bell 映射复现](senoo-pxp-bell-mapping-reproduction.md) |

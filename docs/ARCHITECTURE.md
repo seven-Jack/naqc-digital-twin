@@ -11,7 +11,8 @@ React 和 TypeScript 提供面板及单一参数状态。Vite 打包静态文件
 - `src/physics/quantumComputer.ts` 从配置、协议、测量基、种子和仿真参数生成批次。标准协议装配整个寄存器，Bell 补位协议优先装配 q0，再按观测决定是否从储备阵列搬运一枚现有原子。播放帧按所选尝试投影几何、当前可用的观测和判决，并计算截至播放时刻的批次计数。
 - `src/physics/machineSchedule.ts` 校验事件目标及资源、统一播放时基、计划与执行区间、曝光和结果可用时刻。可执行操作不得重叠占用同一独占资源。补位协议的两路共址换阱分别占用各自激光，下游操作等待两路均完成。
 - `src/machine/MachineDashboard.tsx` 持有演示配置、所选协议、尝试编号与播放时刻。各视图共用一帧。标准协议使用 JSON v2，补位协议使用 v3，保存配置、种子和逐次几何、事件、观测与判决。`src/physics/machineRunImport.ts` 校验并读取本地文件，播放器直接使用保存的运行。旧文件缺失的逐轮布局标为缺测。
-- `src/scene/machineSceneFrame.ts` 将播放帧按光路配置投影为显示状态。Three.js 场景和光路说明共用投影，WebGL 不可用时同一帧驱动二维阵列和光路说明。
+- `src/scene/machineSceneFrame.ts` 将播放帧按光路配置投影为显示状态。Three.js 场景和光路说明共用投影，WebGL 不可用时同一帧驱动二维阵列和光路说明。门阶段的钟光与紫外光强度取自脉冲包络。
+- `src/physics/munizGateDynamics.ts` 计算 Muniz 门集的脉冲级演化：Blackman YXY 钟光复合脉冲按解析旋转求解，紫外 CZ 按附录 E 的哈密顿量做四阶 Runge–Kutta 积分，拉曼 H 门按方波旋转。模块只用 SI 量，不依赖 React 或 Three.js。`src/machine/gatePulseTraces.ts` 把结果整理为各步、各输入分量的曲线，`GatePulseTrace.tsx` 以 SVG 绘制并按整机时间轴移动游标。
 - `src/data/hardwareEvidence.ts` 存放真机实验出处与条件，供 `HardwareEvidence.tsx` 展示。求解器使用独立的仿真假设。
 - `src/data/yb171AtomicSnapshot.generated.json` 固定本地原子数据库版本并保留来源、条件与证据状态。演示 v3 的 578 nm 通道引用该快照的 T3 跃迁，装置驱动参数由未来的同装置观测填入。
 

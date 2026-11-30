@@ -634,6 +634,9 @@ export class QuantumMachineRenderer {
       else delete dataset.movingAtom;
       if (skipped) dataset.stageSkipped = 'true';
       else delete dataset.stageSkipped;
+      // Rendered gate-beam strengths, for checking that the beams follow the pulse envelopes.
+      dataset.clockDrive = this.pendingFrame.strengths.clock.toFixed(3);
+      dataset.rydbergDrive = this.pendingFrame.strengths.rydberg.toFixed(3);
       dataset.atomLayout = this.pendingFrame.atoms.map((atom, index) => {
         const { x, y, z } = this.atomSlots[index].atom.position;
         return `${atom.id}:${x.toFixed(4)},${y.toFixed(4)},${z.toFixed(4)}`;
