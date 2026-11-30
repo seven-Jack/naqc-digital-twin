@@ -2,6 +2,18 @@
 
 本页记录网站部署、科研资料归档及同装置实测收件。483/460 nm 为演示光路，正式装置配置待定。[网站交付清单](WHOLE_MACHINE_DELIVERY.md) · [科研项目清单](PROJECT_CHECKLIST.md)
 
+## 整机网站 v0.6.0
+
+| 交付检查 | 回执 |
+| --- | --- |
+| 可调误差输入 | 五个附录 G 输入可拖动，每行按物理标度变化。τ = 20 µs 时衰减 0.258%、合计 0.567%，误差预算模式的 4,096 次 Bell 为 6 次泄漏、13 次丢失，回放位置不变。[验收记录](VALIDATION.md#可调误差输入与窄屏标签v060) |
+| 窄屏标签 | 宽度不超过 550 px 时场景标签显示短名，读屏名称保持全称。 |
+| 候选构建 | 合并提交 `0007d4f`，标签 `v0.6.0`。276 项单元测试、56 项生产浏览器用例和生产构建通过。[合并记录 #26](https://github.com/seven-Jack/naqc-digital-twin/pull/26) |
+| 线上发布 | GitHub Pages 部署运行 `46431208133`。北京时间 2026-11-30 21:44 核对应用版本 0.6.0 及 15/15 个静态文件的 SHA-256，9/9 项公网 Chromium 交互通过。[部署记录](https://github.com/seven-Jack/naqc-digital-twin/actions/runs/46431208133) · [逐文件回执](https://github.com/seven-Jack/naqc-digital-twin/releases/download/v0.6.0/live-static.json) · [线上交互回执](https://github.com/seven-Jack/naqc-digital-twin/releases/download/v0.6.0/browser-acceptance.json) |
+| 发布包 | `neutral-atom-digital-twin-v0.6.0.zip` 的 SHA-256 为 `4fed8c3a9d3066016a6090e18580a0192ad8d32f263d87afb0efa39eeae2088b`。[GitHub v0.6.0](https://github.com/seven-Jack/naqc-digital-twin/releases/tag/v0.6.0) |
+
+公网交互在 v0.5.0 的七项之外，新增拖动里德堡寿命重算预算与批次，以及 390 px 短名标签。Senoo 同装置双曝光 CAL 继续收件，冻结后再开启独立 VAL。[六项科研依赖](WHOLE_MACHINE_DELIVERY.md#正式定量验收仍需六项证据)
+
 ## 整机网站 v0.5.0
 
 | 交付检查 | 回执 |
